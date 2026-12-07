@@ -769,7 +769,7 @@ async function unpackHalf(h) {
   return { date: String(h.date || "").slice(0, 20), photos: h.photos, imgs };
 }
 
-// "Send": upload your half, then show the link to share.
+// The big button: "Send your half" (when starting) or "Complete the strip" (when finishing).
 async function send() {
   if (!cloudReady()) {
     return say(outMsg, "Link sharing isn't switched on yet. You can still Download.");
@@ -786,14 +786,13 @@ async function send() {
       state.id = id;
       state.starter = { ...half, imgs: state.shots.slice() }; // "..." copies all the fields of half
       setLinkInAddressBar(id);
-      setView("waiting");
-      showShare("Your turn ♥ Open this to finish our Soupz Photobooth strip:");
+      setView("waiting");                               // this view shows the link to send them
     } else {
+      // Finishing: just save your half. Nothing to send back — they open the link they already have.
       const half = packMyHalf();
       await cloudAddFinisher(state.id, half);
       state.finisher = { ...half, imgs: state.shots.slice() };
       setView("done");
-      showShare("Our Soupz Photobooth strip is done ♥");
     }
     say(outMsg, "");
   } catch (err) {
@@ -843,13 +842,14 @@ function setView(view) {
   sendBtn.hidden = !shooting;
   refreshBtn.hidden = view !== "waiting";
   newBtn.hidden = view === "start" || view === "loading";
-  if (shooting) sharePanel.hidden = true;
+  sharePanel.hidden = view !== "waiting";       // only the person who STARTED gets a link to send
+  if (view === "waiting") showShare("Your turn ♥ Open this to finish our Soupz Photobooth strip:");
 
   const messages = {
     start: "",
-    finish: "This strip is waiting for you ♥ Copy the pose in each row on the left, then send it back.",
+    finish: "This strip is waiting for you ♥ Copy the pose in each row on the left, then tap “Complete the strip”.",
     waiting: "Your half is saved. Send the link. When they finish, open the same link to see the whole strip.",
-    done: "The strip is complete ♥ Download it to keep it.",
+    done: "The strip is complete ♥ You both see it at this link. Download it to keep it.",
     loading: "Opening the strip…",
   };
   if (view !== "error") statusText.textContent = messages[view];
@@ -976,7 +976,7 @@ function update() {
 
   step2.hidden = !(state.view === "start" && full);   // the text step appears after the 4 photos
   sendBtn.disabled = !(shooting && full) || state.busy;
-  sendBtn.textContent = state.view === "finish" ? "Send it back" : "Send your half";
+  sendBtn.textContent = state.view === "finish" ? "Complete the strip" : "Send your half";
   saveBtn.disabled = !canSave || state.busy;
 
   const next = nextEmpty();
@@ -1000,7 +1000,7 @@ function celebrate() {
     say(outMsg, "Last step: add text at the top if you like, then tap “Send your half”.");
   } else {
     strip.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    say(outMsg, "All 4 done! Tap “Send it back”.");
+    say(outMsg, "All 4 done! Tap “Complete the strip”.");
   }
 }
 
