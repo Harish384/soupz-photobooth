@@ -11,7 +11,7 @@ Built with plain **HTML, CSS and JavaScript**, plus **Firebase Firestore** as a 
 1. Person A picks a strip theme and takes 4 photos (5-second countdown each). As the last step, they can type some text for the top and pick its font.
 2. **Send your half** uploads A's half to Firestore under a random id, and gives a link like `.../?s=Kp3xQm8vRt2wZa`.
 3. Person B opens the link. The app reads `?s=...`, downloads that strip, and draws A's photos on the left.
-4. B shoots the right half and taps **Send it back**, which adds B's half to the same database entry.
+4. B shoots the right half and taps **Complete the strip**, which adds B's half to the same database entry. Nothing gets sent back: A just opens the same link.
 5. Anyone opening that link now sees the complete strip and can download it as a JPEG (1200×2060).
 
 The photos travel as small JPEG "data URLs" (images written as text), about 40–80 KB each.
