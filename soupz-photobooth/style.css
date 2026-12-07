@@ -3,10 +3,21 @@
    IDEA:    the page is a photobooth cabin: red curtain, a viewfinder
             window, and a print slot the strip hangs out of
    PICTURE: the live viewfinder + the printed strip
-   COLOUR:  curtain red, paper white, hot-pink accent | TYPE: Shrikhand
-            title, Outfit for UI, Caveat handwriting on the strip
+   COLOUR:  curtain red, paper white, hot-pink accent | TYPE: Glitten
+            title (Playfair Display stand-in), Outfit for UI
    LAYOUT:  cabin beside the print on wide screens, stacked on phones
    ===================================================================== */
+
+/* ---------- 0. The title font ----------
+   Glitten is a paid font. If you buy its web licence, put the file in this folder as
+   "glitten.woff" and the title switches to it automatically. Until then the browser
+   can't find it and uses the free "Playfair Display" instead. */
+@font-face {
+  font-family: "Glitten";
+  src: url("glitten.woff") format("woff");
+  font-weight: 100 900;          /* use this one file for every weight (no fake bold) */
+  font-display: swap;            /* show the stand-in font while it loads */
+}
 
 /* ---------- 1. Colour variables ----------
    Define each colour ONCE here, then use var(--name) everywhere.
@@ -21,6 +32,7 @@
   --line:    light-dark(#ecd3d8, #47262c);
   --accent:  #ff4f8b;          /* hot pink, same in both modes */
   --on-red:  #fff4f6;          /* text that sits on the red curtain */
+  --title:   "Glitten", "Playfair Display", Georgia, serif;
 }
 /* If the viewer forces a theme, respect it */
 :root[data-theme=light] { color-scheme: light; }
@@ -64,7 +76,7 @@ body {
   filter: drop-shadow(0 6px 10px rgb(0 0 0 / .35));
 }
 h1 {
-  font: 400 clamp(32px, 6vw, 52px)/1.05 "Shrikhand", Georgia, serif;
+  font: 700 clamp(34px, 6vw, 56px)/1.05 var(--title);
   margin: 0 0 8px;
   text-wrap: balance;
   text-shadow: 0 3px 0 rgb(0 0 0 / .25);
@@ -159,7 +171,7 @@ h1 {
   position: absolute; inset: 0;
   display: grid; place-items: center;
   pointer-events: none;                       /* clicks go "through" it */
-  font: 400 clamp(80px, 18vw, 170px)/1 "Shrikhand", Georgia, serif;
+  font: 700 clamp(80px, 18vw, 170px)/1 var(--title);
   color: #fff;
   text-shadow: 0 6px 24px rgb(0 0 0 / .6);
 }
@@ -174,10 +186,18 @@ h1 {
 .flash.go { animation: flash .6s ease-out; }
 @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
 
-/* ---------- 7. Controls ---------- */
-.controls { display: grid; gap: 14px; margin-top: 18px; }
-.field { display: grid; gap: 6px; font-weight: 600; }
-.field input {
+/* ---------- 7. Controls (2 steps) ---------- */
+.controls { display: grid; gap: 22px; margin-top: 18px; }
+.step { display: grid; gap: 14px; }
+.step + .step { padding-top: 20px; border-top: 2px dashed var(--line); }
+.step-title { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
+.num {                                         /* the round step number */
+  display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: #2b0612;
+  font: 700 16px "Outfit", sans-serif;
+}
+.step input {
   min-height: 46px;
   padding: 0 14px;
   border: 2px solid var(--line);
@@ -238,7 +258,7 @@ h1 {
 #strip {
   width: min(100%, 400px);
   height: auto;
-  aspect-ratio: 1200 / 2150;                  /* same shape as the canvas */
+  aspect-ratio: 1200 / 2060;                  /* same shape as the canvas */
   border-radius: 4px;
   transform: rotate(-1.2deg);
   box-shadow: 0 22px 44px rgb(0 0 0 / .45);
@@ -291,7 +311,7 @@ h1 {
 .how li::before {                              /* the big step number */
   content: counter(step);
   position: absolute; left: 16px; top: 10px;
-  font: 400 28px/1 "Shrikhand", Georgia, serif;
+  font: 700 30px/1 var(--title);
   color: var(--accent);
 }
 

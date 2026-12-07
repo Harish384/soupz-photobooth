@@ -11,11 +11,11 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
-  <!-- Load 3 free Google Fonts:
-       Shrikhand = the big retro title, Outfit = buttons and text, Caveat = handwriting on the strip. -->
+  <!-- Free Google Fonts: Outfit = buttons and text, Playfair Display = stand-in for the Glitten title,
+       Caveat / Pacifico / Special Elite / Fredoka = the font choices for the text on the strip. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Outfit:wght@400;600;700&family=Shrikhand&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Fredoka:wght@600&family=Outfit:wght@400;600;700&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,600&family=Special+Elite&display=swap">
 
   <!-- Our own styling lives in a separate file (keeps HTML = structure, CSS = looks). -->
   <link rel="stylesheet" href="style.css">
@@ -67,30 +67,38 @@
         <div class="flash" id="flash"></div>
       </div>
 
-      <!-- Controls under the viewfinder -->
+      <!-- Controls under the viewfinder, in 2 steps -->
       <div class="controls">
-        <label class="field">Your name
-          <input id="nameInput" maxlength="16" placeholder="Shown under your photos" autocomplete="given-name">
-        </label>
 
-        <!-- Only shown when STARTING a strip: the text across the top. -->
-        <label class="field" id="quoteField">Text at the top <span class="opt">(optional)</span>
-          <input id="quoteInput" maxlength="60" placeholder="A quote, a date, an inside joke…">
-        </label>
+        <!-- STEP 1: take the photos -->
+        <div class="step" id="step1">
+          <p class="step-title"><span class="num">1</span> Take your photos</p>
 
-        <div class="group">
-          <span class="label">Filter</span>
-          <!-- Empty on purpose: JavaScript fills it with buttons (see buildChips in app.js). -->
-          <div class="chips" id="filterChips"></div>
+          <div class="group">
+            <span class="label">Filter</span>
+            <!-- Empty on purpose: JavaScript fills it with buttons (see buildChips in app.js). -->
+            <div class="chips" id="filterChips"></div>
+          </div>
+
+          <div class="group" id="themeGroup">
+            <span class="label">Strip theme</span>
+            <div class="chips" id="themeChips"></div>
+          </div>
+
+          <button class="btn big primary" id="shootBtn" type="button">Start the booth</button>
+          <p class="hint">Tap any of your frames on the strip to retake just that one.</p>
         </div>
 
-        <div class="group" id="themeGroup">
-          <span class="label">Strip colour</span>
-          <div class="chips" id="themeChips"></div>
+        <!-- STEP 2: only appears after all 4 photos (when starting a strip) -->
+        <div class="step" id="step2" hidden>
+          <p class="step-title"><span class="num">2</span> Add text to the top <span class="opt">(optional)</span></p>
+          <input id="quoteInput" maxlength="60" placeholder="A quote, a date, an inside joke…" aria-label="Text at the top of the strip">
+          <div class="group">
+            <span class="label">Font</span>
+            <div class="chips" id="fontChips"></div>
+          </div>
+          <p class="hint">Then tap “Send your half”.</p>
         </div>
-
-        <button class="btn big primary" id="shootBtn" type="button">Start the booth</button>
-        <p class="hint">Tap any of your frames on the strip to retake just that one.</p>
       </div>
     </section>
 
@@ -99,7 +107,7 @@
       <div class="slot" aria-hidden="true"></div>
       <!-- <canvas> is a drawing surface. width/height = its real pixel size.
            CSS shrinks it to fit the screen, but the saved photo stays full size. -->
-      <canvas id="strip" width="1200" height="2150" role="img" aria-label="Photobooth strip preview"></canvas>
+      <canvas id="strip" width="1200" height="2060" role="img" aria-label="Photobooth strip preview"></canvas>
       <div class="out">
         <button class="btn big primary" id="sendBtn" type="button" disabled>Send your half</button>
         <button class="btn light" id="saveBtn" type="button" disabled>Download</button>
@@ -121,7 +129,7 @@
   <!-- ============ HOW IT WORKS ============ -->
   <footer class="how">
     <ol>
-      <li><strong>You</strong> pick a colour, add some text, strike 4 poses and tap “Send your half”.</li>
+      <li><strong>You</strong> pick a theme, strike 4 poses, add some text and tap “Send your half”.</li>
       <li><strong>They</strong> open your link. Your photos are already there, so they copy your poses.</li>
       <li>Open the same link again to see the finished strip, and download it.</li>
     </ol>

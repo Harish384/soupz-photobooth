@@ -8,11 +8,11 @@ Built with plain **HTML, CSS and JavaScript**, plus **Firebase Firestore** as a 
 
 ## How it works
 
-1. Person A takes 4 photos (5-second countdown each), picks a strip colour and types some text for the top.
+1. Person A picks a strip theme and takes 4 photos (5-second countdown each). As the last step, they can type some text for the top and pick its font.
 2. **Send your half** uploads A's half to Firestore under a random id, and gives a link like `.../?s=Kp3xQm8vRt2wZa`.
 3. Person B opens the link. The app reads `?s=...`, downloads that strip, and draws A's photos on the left.
 4. B shoots the right half and taps **Send it back**, which adds B's half to the same database entry.
-5. Anyone opening that link now sees the complete strip and can download it as a JPEG (1200×2150).
+5. Anyone opening that link now sees the complete strip and can download it as a JPEG (1200×2060).
 
 The photos travel as small JPEG "data URLs" (images written as text), about 40–80 KB each.
 
@@ -23,13 +23,13 @@ The photos travel as small JPEG "data URLs" (images written as text), about 40�
 | File | What it does |
 |---|---|
 | `index.html` | The structure: status card, camera box, controls, the `<canvas>` for the strip, the link box |
-| `style.css` | The looks: curtain background, layout, buttons, animations |
+| `style.css` | The looks: curtain background, layout, buttons, animations, the title font |
 | `app.js` | Everything that happens: camera, countdown, filters, drawing, talking to Firestore, sharing |
 | `firestore.rules` | The database security rules (copy of what's published in Firebase) |
 | `logo.webp` | The Soupz logo (header + stamped on every strip) |
 | `favicon.png`, `apple-touch-icon.png` | Browser-tab icon and phone home-screen icon |
 
-**Reading order for `app.js`:** sections 1 → 11, top to bottom. Every function has a comment saying what it does.
+**Reading order for `app.js`:** sections 1 → 12, top to bottom. Every function has a comment saying what it does.
 
 ---
 
@@ -39,9 +39,9 @@ The photos travel as small JPEG "data URLs" (images written as text), about 40�
 - One collection, `strips`. Each document looks like:
   ```
   strips/Kp3xQm8vRt2wZa = {
-    version: "2", theme: "sky", quote: "Same time, different places",
-    starter:  { name: "Harish", date: "07 Dec 2026", photos: [4 JPEG data URLs] },
-    finisher: { name: "...",    date: "...",         photos: [4 JPEG data URLs] }
+    version: "3", theme: "cat", font: "script", quote: "Same time, different places",
+    starter:  { date: "07 Dec 2026", photos: [4 JPEG data URLs] },
+    finisher: { date: "08 Dec 2026", photos: [4 JPEG data URLs] }
   }
   ```
 - The app talks to it with plain `fetch()` calls to Firestore's **REST API** (no Firebase library needed):
@@ -50,6 +50,14 @@ The photos travel as small JPEG "data URLs" (images written as text), about 40�
 - **Privacy note:** anyone who has a link can see that strip, so only send links to people you trust. To delete old strips, go to the Firebase console → Firestore Database → Data.
 
 To use your own Firebase project instead, create one, add a Firestore database, publish `firestore.rules`, and put its project id in `CLOUD.projectId` at the top of `app.js`.
+
+---
+
+## Strip themes and fonts
+
+- **Themes** live in `THEMES` at the top of `app.js`: Noir, Bubblegum, Sky, Paper, Film strip, Strawberry matcha, Cat and Travel. A theme is a set of colours, plus optional drawings (`back`, `front`, `icon`, `corner`) that are functions in section 5 of `app.js`.
+- **Fonts** for the text at the top live in `FONTS`: Caveat, Pacifico, Special Elite, Playfair Display and Fredoka (all free Google Fonts).
+- **Title font: Glitten.** Glitten is a paid font. To use it, buy its web licence, put the `.woff` file in this folder named `glitten.woff`, and upload it. Until then, the free **Playfair Display** stands in automatically.
 
 ---
 
@@ -82,7 +90,7 @@ Settings → Pages → *Deploy from a branch* → `main` / `(root)`. After you u
 
 ## Practice exercises
 
-1. Add a 5th strip colour (one line in `THEMES`).
+1. Add a 9th strip theme (one line in `THEMES`).
 2. Add a new pose to `POSES`.
 3. Add a **"Vintage"** filter: a new entry in `FILTERS` plus an `else if` in `applyFilter`.
 4. Let the person choose a 3, 5 or 10 second countdown.

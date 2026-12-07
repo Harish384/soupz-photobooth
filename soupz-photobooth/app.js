@@ -1,17 +1,18 @@
 // =====================================================================
 //  Soupz Photobooth — app.js
 //  Read top to bottom:
-//   1. settings (cloud, sizes, colours, filters, poses)
+//   1. settings (cloud, sizes, themes, fonts, filters, poses)
 //   2. grabbing the HTML elements
 //   3. the app's "state" (everything it remembers)
 //   4. drawing the strip on the <canvas>
-//   5. the camera + the countdown booth
-//   6. photos from files (fallback when there's no live camera)
-//   7. the cloud: saving a half and opening a link
-//   8. views (start / finish / waiting / done) and sharing
-//   9. downloading
-//  10. small helpers
-//  11. wiring buttons to functions, then starting up
+//   5. theme decorations (film holes, strawberries, cat ears, airmail…)
+//   6. the camera + the countdown booth
+//   7. photos from files (fallback when there's no live camera)
+//   8. the cloud: saving a half and opening a link
+//   9. views (start / finish / waiting / done) and sharing
+//  10. downloading
+//  11. small helpers
+//  12. wiring buttons to functions, then starting up
 // =====================================================================
 "use strict"; // strict mode: the browser reports more mistakes instead of silently ignoring them
 
@@ -21,33 +22,59 @@
 // ---------------------------------------------------------------------
 
 // The cloud database (Firebase Firestore) that holds strips while they travel between you two.
-// Put your Firebase project ID here (README → "Turn on link sharing").
-// Left empty, the booth still works, but "Send" can't make links.
 const CLOUD = {
   projectId: "soupz-photobooth",
 };
 
-// The strip is 1200 x 2150 pixels. All positions below are in those pixels.
+// The strip is 1200 x 2060 pixels. All positions below are in those pixels.
 const W = 1200;
-const H = 2150;
+const H = 2060;
 const MARGIN = 60;      // empty border on the left and right
 const GUTTER = 40;      // gap between the left column and the right column
 const FRAME_W = 520;    // width of one photo:  (1200 - 60 - 60 - 40) / 2 = 520
-const FRAME_H = 400;    // height of one photo (a bit taller than a normal 3:2 photo)
-const FRAME_TOP = 190;  // where the first photo starts (the quote goes above it)
+const FRAME_H = 400;    // height of one photo
+const FRAME_TOP = 190;  // where the first photo starts (the text goes above it)
 const GAP_Y = 26;       // gap between photos going down
-const QUOTE_Y = 105;    // the middle of the quote line at the top
-const FOOTER_Y = 1965;  // the line the names are written on
-const BRAND_Y = 2085;   // the middle of the little "Soupz Photobooth" mark at the very bottom
+const QUOTE_Y = 105;    // the middle of the text at the top
+const DATE_Y = 1935;    // the line the dates are written on
+const ICON_Y = 1922;    // the middle of the little icon between the two dates
+const BRAND_Y = 2000;   // the middle of the "Soupz Photobooth" mark at the very bottom
 const MID = W / 2;      // x = 600: the line that splits the two halves
 const COUNTDOWN = 5;    // seconds before each photo
+const TITLE_FONT = 'Glitten, "Playfair Display", Georgia, serif'; // Glitten if you add it, else Playfair
 
-// Strip colours.
+// Strip themes. Every theme has colours; some also have extra drawings:
+//   back  = drawn on the paper first (behind the photos)
+//   front = drawn last (on top)
+//   icon  = what sits between the two dates (a heart if not set)
+//   corner = a little drawing in each corner
+// The draw functions live in section 5. (Functions can be used before the line they're written on.)
 const THEMES = {
-  film:  { name: "Film",      paper: "#141414", slot: "#262626", ink: "#f4f1ea", faint: "#5a5a5a", heart: "#ff4f8b" },
-  pink:  { name: "Bubblegum", paper: "#f7c5d5", slot: "#efb0c5", ink: "#5b1532", faint: "#c77d98", heart: "#c2185b" },
-  sky:   { name: "Sky",       paper: "#bfdcf3", slot: "#a8cbea", ink: "#11314f", faint: "#6f9cc4", heart: "#ff4f8b" },
-  paper: { name: "Paper",     paper: "#ffffff", slot: "#ededed", ink: "#1a1a1a", faint: "#b9b9b9", heart: "#e0245e" },
+  film:      { name: "Noir",      paper: "#141414", slot: "#262626", ink: "#f4f1ea", faint: "#5a5a5a", accent: "#ff4f8b" },
+  pink:      { name: "Bubblegum", paper: "#f7c5d5", slot: "#efb0c5", ink: "#5b1532", faint: "#c77d98", accent: "#c2185b" },
+  sky:       { name: "Sky",       paper: "#bfdcf3", slot: "#a8cbea", ink: "#11314f", faint: "#6f9cc4", accent: "#ff4f8b" },
+  paper:     { name: "Paper",     paper: "#ffffff", slot: "#ededed", ink: "#1a1a1a", faint: "#b9b9b9", accent: "#e0245e" },
+  filmstrip: { name: "Film strip", paper: "#221e1b", slot: "#3a332e", ink: "#f6efe3", faint: "#6e625a", accent: "#ff9f1c",
+               swatch: "linear-gradient(90deg, #221e1b 62%, #ff9f1c 62%)",
+               back: drawSprockets, front: drawFrameCodes },
+  matcha:    { name: "Strawberry matcha", paper: "#dce9c8", slot: "#c8dcae", ink: "#3d5a2a", faint: "#9cb97f", accent: "#e8455a",
+               quoteInk: "#d63a52", swatch: "linear-gradient(135deg, #b9d79a 50%, #e8455a 50%)",
+               icon: drawStrawberry, corner: drawStrawberry },
+  cat:       { name: "Cat", paper: "#fde6cc", slot: "#f7d2ad", ink: "#5b3a29", faint: "#d8a67c", accent: "#f39a4c",
+               swatch: "linear-gradient(135deg, #fde6cc 50%, #f39a4c 50%)",
+               icon: drawCatFace, corner: drawPaw, front: drawCatEars },
+  travel:    { name: "Travel", paper: "#fbf8f1", slot: "#ebe5d6", ink: "#1d3557", faint: "#b9b09b", accent: "#e63946",
+               swatch: "repeating-linear-gradient(45deg, #e63946 0 4px, #fbf8f1 4px 6px, #1d4e89 6px 10px, #fbf8f1 10px 12px)",
+               back: drawAirmail, icon: drawPlane },
+};
+
+// Fonts for the text at the top. big = size for one line, small = size when it wraps to two lines.
+const FONTS = {
+  hand:   { name: "Handwritten", family: "Caveat",           weight: "600", style: "normal", big: 72, small: 56 },
+  script: { name: "Script",      family: "Pacifico",         weight: "400", style: "normal", big: 56, small: 42 },
+  type:   { name: "Typewriter",  family: "Special Elite",    weight: "400", style: "normal", big: 52, small: 40 },
+  serif:  { name: "Elegant",     family: "Playfair Display", weight: "600", style: "italic", big: 60, small: 46 },
+  round:  { name: "Rounded",     family: "Fredoka",          weight: "600", style: "normal", big: 60, small: 46 },
 };
 
 // Photo filters. The real work happens in applyFilter() further down.
@@ -79,7 +106,7 @@ const booth = $("booth"), cabin = $("cabin"), printEl = $("print");
 const statusEl = $("status"), statusText = $("statusText"), refreshBtn = $("refreshBtn"), newBtn = $("newBtn");
 const camOff = $("camOff"), camBtn = $("camBtn"), camMsg = $("camMsg");
 const ghost = $("ghost"), poseEl = $("pose"), countEl = $("count"), flashEl = $("flash");
-const nameInput = $("nameInput"), quoteInput = $("quoteInput"), quoteField = $("quoteField");
+const step2 = $("step2"), quoteInput = $("quoteInput");
 const themeGroup = $("themeGroup"), shootBtn = $("shootBtn");
 const sendBtn = $("sendBtn"), saveBtn = $("saveBtn"), outMsg = $("outMsg");
 const sharePanel = $("sharePanel"), linkBox = $("linkBox"), shareBtn = $("shareBtn"), copyBtn = $("copyBtn");
@@ -98,13 +125,14 @@ const state = {
   //  "loading" / "error" = while opening a link
   view: "start",
   theme: "film",          // key into THEMES
+  font: "hand",           // key into FONTS (for the text at the top)
   filter: "colour",       // key into FILTERS
   quote: "",              // text at the top (from the cloud when you open a link)
   raw: [null, null, null, null],    // YOUR 4 photos without a filter (null = not taken yet)
   shots: [null, null, null, null],  // the same photos WITH the filter (these get drawn)
   poses: [],              // the 4 pose prompts for this strip
   id: null,               // this strip's id in the cloud (it's also in the link: ?s=id)
-  starter: null,          // the LEFT half from the cloud: { name, date, photos: [4 image URLs], imgs: [4 images] }
+  starter: null,          // the LEFT half from the cloud: { date, photos: [4 image URLs], imgs: [4 images] }
   finisher: null,         // the RIGHT half from the cloud, once it's been sent
   shareText: "",          // the message that goes with the link
   stream: null,           // the live camera, once it's on
@@ -141,9 +169,9 @@ function myCol() {
   return state.view === "finish" ? 1 : 0;
 }
 
-// My half as it is right now (name box, today's date, my photos).
+// My half as it is right now (today's date and my photos).
 function liveHalf() {
-  return { name: nameInput.value.trim(), date: today(), imgs: state.shots };
+  return { date: today(), imgs: state.shots };
 }
 
 // Which half goes in which column, depending on the view. null = an empty column.
@@ -160,22 +188,37 @@ function render() {
 
   ctx.fillStyle = t.paper;                        // 1) paper
   ctx.fillRect(0, 0, W, H);
-  drawQuote(state.view === "start" ? quoteInput.value.trim() : state.quote, t); // 2) text at the top
-  drawHalf(0, left, t);                           // 3) left column + its name
-  drawHalf(1, right, t);                          // 4) right column + its name
-  drawHeart(MID, FOOTER_Y - 24, 1.1, t.heart);    // 5) heart between the names
-  drawBrand(t);                                   // 6) logo at the bottom
+  if (t.back) t.back(t);                          // 2) theme drawings behind everything
+  if (t.corner) drawCorners(t);                   // 3) little drawings in the corners
+  drawQuote(state.view === "start" ? quoteInput.value.trim() : state.quote, t); // 4) text at the top
+  drawHalf(0, left, t);                           // 5) left column + its date
+  drawHalf(1, right, t);                          // 6) right column + its date
+  (t.icon || drawHeart)(MID, ICON_Y, 1.1, t);     // 7) icon between the dates (heart by default)
+  drawBrand(t);                                   // 8) logo at the bottom
+  if (t.front) t.front(t);                        // 9) theme drawings on top
 }
 
-// One column: 4 photos (or empty boxes) plus the name and date under it.
+// One column: 4 photos (or empty boxes) plus the date under it.
 function drawHalf(col, half, t) {
   for (let i = 0; i < 4; i++) {
     const img = half && half.imgs[i];              // the photo, if there is one
     if (img) ctx.drawImage(img, colX(col), rowY(i), FRAME_W, FRAME_H);
     else drawSlot(colX(col), rowY(i), half ? String(i + 1) : "?", t);
   }
-  if (half) drawName(col, half.name, half.date, t, false);
-  else drawName(col, "your turn", "", t, true);    // empty column: leave a note for them
+  const cx = colX(col) + FRAME_W / 2;              // centre of the column
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";                 // y = the line letters "sit" on
+  if (half) {
+    ctx.fillStyle = t.ink;
+    ctx.globalAlpha = 0.75;                        // 75% see-through for a softer look
+    ctx.font = "600 30px Outfit, sans-serif";
+    ctx.fillText(half.date, cx, DATE_Y);
+    ctx.globalAlpha = 1;                           // always reset it
+  } else {
+    ctx.fillStyle = t.faint;                       // empty column: leave a note for them
+    ctx.font = "600 58px Caveat, cursive";
+    ctx.fillText("your turn", cx, DATE_Y + 8);
+  }
 }
 
 // An empty photo box with a big faint label in the middle.
@@ -189,21 +232,27 @@ function drawSlot(x, y, label, t) {
   ctx.fillText(label, x + FRAME_W / 2, y + FRAME_H / 2 + 6);
 }
 
-// The text/quote across the top. Long text wraps onto 2 lines in a smaller size.
+// The CSS-style font text for the chosen quote font, e.g. 'italic 600 60px "Playfair Display", sans-serif'
+function fontCss(f, size) {
+  return `${f.style} ${f.weight} ${size}px "${f.family}", sans-serif`;
+}
+
+// The text across the top. Long text wraps onto 2 lines in a smaller size.
 function drawQuote(text, t) {
   if (!text) return;                               // nothing typed: leave the top plain
-  const maxW = W - 2 * MARGIN;
-  let size = 70;
-  ctx.font = `600 ${size}px Caveat, cursive`;      // `...${x}...` puts a variable inside text
+  const f = FONTS[state.font];
+  const maxW = W - 2 * MARGIN - 40;
+  let size = f.big;
+  ctx.font = fontCss(f, size);
   let lines = wrapText(text, maxW);
   if (lines.length > 1) {                          // too long for one line → smaller, max 2 lines
-    size = 54;
-    ctx.font = `600 ${size}px Caveat, cursive`;
+    size = f.small;
+    ctx.font = fontCss(f, size);
     lines = wrapText(text, maxW).slice(0, 2);
   }
-  const lineH = size * 1.05;
+  const lineH = size * 1.2;
   const firstY = QUOTE_Y - ((lines.length - 1) * lineH) / 2;   // centre the block of lines
-  ctx.fillStyle = t.ink;
+  ctx.fillStyle = t.quoteInk || t.ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   lines.forEach((line, i) => ctx.fillText(line, MID, firstY + i * lineH, maxW));
@@ -226,57 +275,218 @@ function wrapText(text, maxW) {
   return lines;
 }
 
-// A name in handwriting, with the date underneath, centred under a column.
-function drawName(col, text, date, t, faint) {
-  const cx = colX(col) + FRAME_W / 2;             // centre of that column
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";                // y = the line letters "sit" on
-  ctx.fillStyle = faint ? t.faint : t.ink;
-  ctx.font = "600 84px Caveat, cursive";
-  if (text) ctx.fillText(text, cx, FOOTER_Y, FRAME_W - 80); // last number = max width
-  if (date) {
-    ctx.font = "400 28px Outfit, sans-serif";
-    ctx.globalAlpha = 0.7;                        // 70% see-through for a softer look
-    ctx.fillText(date, cx, FOOTER_Y + 54);
-    ctx.globalAlpha = 1;                          // always reset it
-  }
-}
-
-// Draw a heart with two curves. Designed around (0,0), then moved/scaled into place.
-function drawHeart(cx, cy, size, colour) {
-  ctx.save();                    // remember the pen settings
-  ctx.translate(cx, cy);         // move (0,0) to the heart's centre
-  ctx.scale(size, size);         // make it bigger/smaller
-  ctx.beginPath();
-  ctx.moveTo(0, 24);                                // bottom tip
-  ctx.bezierCurveTo(-34, 2, -24, -26, 0, -10);      // left bump, ending at the top dip
-  ctx.bezierCurveTo(24, -26, 34, 2, 0, 24);         // right bump, back to the tip
-  ctx.fillStyle = colour;
-  ctx.fill();
-  ctx.restore();                 // put the pen settings back
-}
-
 // Small logo + "Soupz Photobooth", centred at the bottom of the strip.
 function drawBrand(t) {
   const size = 58;
   const text = "Soupz Photobooth";
-  ctx.font = "600 24px Outfit, sans-serif";
+  ctx.font = `600 28px ${TITLE_FONT}`;
   const textW = ctx.measureText(text).width;       // how wide the text will be
-  const left = MID - (size + 10 + textW) / 2;      // start here so logo + gap + text is centred
+  const left = MID - (size + 12 + textW) / 2;      // start here so logo + gap + text is centred
   if (logo.complete && logo.naturalWidth) {        // only once the logo has loaded
     ctx.drawImage(logo, left, BRAND_Y - size / 2, size, size);
   }
   ctx.fillStyle = t.ink;
-  ctx.globalAlpha = 0.75;
+  ctx.globalAlpha = 0.8;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, left + size + 10, BRAND_Y + 2);
+  ctx.fillText(text, left + size + 12, BRAND_Y + 2);
   ctx.globalAlpha = 1;
 }
 
 
 // ---------------------------------------------------------------------
-// 5. CAMERA + COUNTDOWN BOOTH
+// 5. THEME DECORATIONS
+// ---------------------------------------------------------------------
+// Each icon is designed around (0,0) at a small size, then moved and scaled into place
+// with ctx.translate + ctx.scale. ctx.save()/ctx.restore() put the pen back afterwards.
+
+// A heart (the default icon).
+function drawHeart(cx, cy, s, t) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.beginPath();
+  ctx.moveTo(0, 24);                                // bottom tip
+  ctx.bezierCurveTo(-34, 2, -24, -26, 0, -10);      // left bump, ending at the top dip
+  ctx.bezierCurveTo(24, -26, 34, 2, 0, 24);         // right bump, back to the tip
+  ctx.fillStyle = t.accent;
+  ctx.fill();
+  ctx.restore();
+}
+
+// The same little drawing in all 4 corners.
+function drawCorners(t) {
+  const d = 40;                                     // distance from the edge
+  [[d, d], [W - d, d], [d, H - d], [W - d, H - d]].forEach(([x, y]) => t.corner(x, y, 0.85, t));
+}
+
+// FILM STRIP: sprocket holes down both edges and between the columns.
+function drawSprockets(t) {
+  ctx.fillStyle = t.ink;
+  ctx.globalAlpha = 0.9;
+  for (let y = 14; y < H - 30; y += 46) {           // edge holes, top to bottom
+    roundRect(21, y, 18, 26, 4);
+    roundRect(W - 39, y, 18, 26, 4);
+  }
+  for (let y = FRAME_TOP + 8; y < rowY(3) + FRAME_H - 22; y += 46) { // middle holes, beside the photos only
+    roundRect(MID - 7, y, 14, 22, 4);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// FILM STRIP: tiny orange frame numbers, like the edge print on real film.
+function drawFrameCodes(t) {
+  ctx.fillStyle = t.accent;
+  ctx.font = "600 16px Outfit, sans-serif";
+  ctx.textBaseline = "middle";
+  for (let col = 0; col < 2; col++) {
+    for (let i = 0; i < 4; i++) {
+      ctx.textAlign = "right";
+      ctx.fillText(`${i + 1}${col === 0 ? "A" : "B"} ▸`, colX(col) + FRAME_W, rowY(i) + FRAME_H + 13);
+    }
+    ctx.textAlign = "left";
+    ctx.fillText("SOUPZ 400", colX(col), rowY(3) + FRAME_H + 13);
+  }
+}
+
+// STRAWBERRY: a red berry with seeds and green leaves.
+function drawStrawberry(cx, cy, s, t) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.beginPath();                                  // the berry
+  ctx.moveTo(0, 22);
+  ctx.bezierCurveTo(-24, 6, -22, -14, 0, -12);
+  ctx.bezierCurveTo(22, -14, 24, 6, 0, 22);
+  ctx.fillStyle = t.accent;
+  ctx.fill();
+  ctx.fillStyle = "#ffe9a8";                        // seeds
+  [[-8, -3], [0, -5], [8, -3], [-5, 5], [5, 5], [0, 12]].forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1.6, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.fillStyle = "#5c9a3a";                        // leaves
+  [[-7, -14, -0.5], [7, -14, 0.5], [0, -17, 0]].forEach(([x, y, a]) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 7, 3.2, a, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+// CAT: a little ginger cat face.
+function drawCatFace(cx, cy, s, t) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.fillStyle = t.accent;
+  ctx.beginPath();                                  // ears
+  ctx.moveTo(-22, -6); ctx.lineTo(-18, -28); ctx.lineTo(-4, -16); ctx.closePath();
+  ctx.moveTo(22, -6); ctx.lineTo(18, -28); ctx.lineTo(4, -16); ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();                                  // head
+  ctx.ellipse(0, 2, 25, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = t.ink;                            // eyes
+  ctx.beginPath(); ctx.arc(-9, 0, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(9, 0, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#f2789f";                        // nose
+  ctx.beginPath(); ctx.moveTo(-3.5, 7); ctx.lineTo(3.5, 7); ctx.lineTo(0, 11); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// CAT: a paw print.
+function drawPaw(cx, cy, s, t) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.rotate(-0.3);
+  ctx.fillStyle = t.accent;
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath(); ctx.ellipse(0, 6, 10, 8.5, 0, 0, Math.PI * 2); ctx.fill();   // main pad
+  [[-11, -5], [-4, -12], [4, -12], [11, -5]].forEach(([x, y]) => {              // 4 toes
+    ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.restore();
+}
+
+// CAT: two ears on top of every photo, so each frame looks like a cat's head.
+function drawCatEars(t) {
+  for (let col = 0; col < 2; col++) {
+    for (let i = 0; i < 4; i++) {
+      const x = colX(col), y = rowY(i);
+      catEar(x + 84, y, 1, t);                      // left ear
+      catEar(x + FRAME_W - 84, y, -1, t);           // right ear (flipped)
+    }
+  }
+}
+function catEar(cx, baseY, dir, t) {
+  ctx.save();
+  ctx.translate(cx, baseY);
+  ctx.scale(dir, 1);                                // dir = -1 mirrors the ear
+  ctx.fillStyle = t.accent;
+  ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(-18, -23); ctx.lineTo(10, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#f7b6c4";                        // pink inside
+  ctx.beginPath(); ctx.moveTo(-17, 0); ctx.lineTo(-14, -13); ctx.lineTo(1, 0); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// TRAVEL: red-and-blue airmail stripes around the edge.
+function drawAirmail(t) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);                             // the whole strip...
+  ctx.rect(16, 16, W - 32, H - 32);                 // ...minus the inside
+  ctx.clip("evenodd");                              // = only draw in the 16px border
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(-Math.PI / 4);                         // turn 45° so the stripes are diagonal
+  for (let x = -2400; x < 2400; x += 72) {
+    ctx.fillStyle = "#e63946";
+    ctx.fillRect(x, -2400, 24, 4800);
+    ctx.fillStyle = "#1d4e89";
+    ctx.fillRect(x + 36, -2400, 24, 4800);
+  }
+  ctx.restore();
+}
+
+// TRAVEL: a little plane on a dotted flight path between the two dates.
+function drawPlane(cx, cy, s, t) {
+  ctx.save();
+  ctx.strokeStyle = t.ink;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 9]);                          // dashed line: 8px line, 9px gap
+  ctx.beginPath();
+  ctx.moveTo(cx - 170, cy + 8);
+  ctx.quadraticCurveTo(cx, cy - 30, cx + 170, cy + 8);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(cx, cy - 11);                       // the top of the curve
+  ctx.scale(s, s);
+  ctx.fillStyle = t.accent;
+  ctx.beginPath();                                  // a plane seen from above, pointing right
+  ctx.moveTo(26, 0); ctx.lineTo(10, -4); ctx.lineTo(-2, -22); ctx.lineTo(-8, -22); ctx.lineTo(0, -4);
+  ctx.lineTo(-16, -4); ctx.lineTo(-22, -12); ctx.lineTo(-26, -12); ctx.lineTo(-22, 0); ctx.lineTo(-26, 12);
+  ctx.lineTo(-22, 12); ctx.lineTo(-16, 4); ctx.lineTo(0, 4); ctx.lineTo(-8, 22); ctx.lineTo(-2, 22);
+  ctx.lineTo(10, 4); ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// A filled rectangle with rounded corners.
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);  // newer browsers
+  else ctx.rect(x, y, w, h);                        // older ones: plain corners
+  ctx.fill();
+}
+
+
+// ---------------------------------------------------------------------
+// 6. CAMERA + COUNTDOWN BOOTH
 // ---------------------------------------------------------------------
 
 // Ask for the camera and show it in the <video>.
@@ -442,7 +652,7 @@ function showCount(n) {
 
 
 // ---------------------------------------------------------------------
-// 6. PHOTOS FROM FILES (no live camera)
+// 7. PHOTOS FROM FILES (no live camera)
 // ---------------------------------------------------------------------
 
 // Open the hidden file picker for frame i. On phones it opens the front camera.
@@ -470,12 +680,12 @@ async function onPhotoPicked() {
 
 
 // ---------------------------------------------------------------------
-// 7. THE CLOUD (Firebase Firestore, talked to with plain fetch)
+// 8. THE CLOUD (Firebase Firestore, talked to with plain fetch)
 // ---------------------------------------------------------------------
 // Firestore is Google's online database. We talk to it with its "REST API":
 // ordinary web requests (like loading a page) that send and receive JSON text.
 // Each strip is one "document" in a collection called "strips":
-//   strips/{id} = { theme, quote, starter: {name, date, photos}, finisher: {name, date, photos} }
+//   strips/{id} = { theme, quote, font, starter: {date, photos}, finisher: {date, photos} }
 // The photos are saved as text ("data URLs"), which is fine for 8 small JPEGs.
 
 function cloudReady() {
@@ -546,7 +756,6 @@ function fromFields(fields) {
 // Your half, packed for the cloud: each photo becomes a JPEG "data URL" (an image written as text).
 function packMyHalf() {
   return {
-    name: nameInput.value.trim(),
     date: today(),
     photos: state.shots.map((c) => c.toDataURL("image/jpeg", 0.8)),
   };
@@ -557,13 +766,13 @@ async function unpackHalf(h) {
   if (!h || !Array.isArray(h.photos) || h.photos.length !== 4) return null;
   if (!h.photos.every((p) => typeof p === "string" && p.startsWith("data:image/jpeg;base64,"))) return null;
   const imgs = await Promise.all(h.photos.map(loadImage));   // load all 4 at the same time
-  return { name: String(h.name || "").slice(0, 16), date: String(h.date || "").slice(0, 20), photos: h.photos, imgs };
+  return { date: String(h.date || "").slice(0, 20), photos: h.photos, imgs };
 }
 
 // "Send": upload your half, then show the link to share.
 async function send() {
   if (!cloudReady()) {
-    return say(outMsg, "Link sharing isn't switched on yet (README → “Turn on link sharing”). You can still Download.");
+    return say(outMsg, "Link sharing isn't switched on yet. You can still Download.");
   }
   setBusy(true);
   say(outMsg, "Uploading…");
@@ -572,7 +781,7 @@ async function send() {
       const id = randomId();
       const half = packMyHalf();
       state.quote = quoteInput.value.trim();
-      await cloudCreate(id, { version: "2", theme: state.theme, quote: state.quote, starter: half });
+      await cloudCreate(id, { version: "3", theme: state.theme, quote: state.quote, font: state.font, starter: half });
       rememberMine(id);                                 // so this browser knows you started it
       state.id = id;
       state.starter = { ...half, imgs: state.shots.slice() }; // "..." copies all the fields of half
@@ -605,6 +814,7 @@ async function openFromLink() {
     const data = await cloudGet(id);
     if (!data) return showError("This strip doesn't exist. The link may be cut off. Ask them to send it again.");
     state.theme = Object.hasOwn(THEMES, data.theme) ? data.theme : "film";
+    state.font = Object.hasOwn(FONTS, data.font) ? data.font : "hand";
     state.quote = String(data.quote || "").slice(0, 60);
     state.starter = await unpackHalf(data.starter);
     state.finisher = await unpackHalf(data.finisher);
@@ -620,7 +830,7 @@ async function openFromLink() {
 
 
 // ---------------------------------------------------------------------
-// 8. VIEWS AND SHARING
+// 9. VIEWS AND SHARING
 // ---------------------------------------------------------------------
 
 // Switch screens: show/hide the right parts of the page, set the message, redraw.
@@ -629,17 +839,15 @@ function setView(view) {
   const shooting = view === "start" || view === "finish";
   cabin.hidden = !shooting;                     // camera + controls only while shooting
   booth.classList.toggle("solo", !shooting);    // CSS centres the strip when it's alone
-  quoteField.hidden = view !== "start";         // whoever STARTS writes the quote...
-  themeGroup.hidden = view !== "start";         // ...and picks the colour
+  themeGroup.hidden = view !== "start";         // whoever STARTS picks the colour...
   sendBtn.hidden = !shooting;
   refreshBtn.hidden = view !== "waiting";
   newBtn.hidden = view === "start" || view === "loading";
   if (shooting) sharePanel.hidden = true;
 
-  const who = state.starter && state.starter.name ? state.starter.name : "They";
   const messages = {
     start: "",
-    finish: `${who} started this strip ♥ Copy the pose in each row on the left, then send it back.`,
+    finish: "This strip is waiting for you ♥ Copy the pose in each row on the left, then send it back.",
     waiting: "Your half is saved. Send the link. When they finish, open the same link to see the whole strip.",
     done: "The strip is complete ♥ Download it to keep it.",
     loading: "Opening the strip…",
@@ -679,6 +887,7 @@ function startNew() {
   state.id = null;
   state.starter = state.finisher = null;
   state.quote = "";
+  quoteInput.value = "";
   state.theme = Object.hasOwn(THEMES, recall("theme")) ? recall("theme") : "film";
   buildChips($("themeChips"), THEMES, state.theme, pickTheme);
   resetShots();
@@ -704,7 +913,7 @@ function randomId() {
 
 
 // ---------------------------------------------------------------------
-// 9. DOWNLOADING
+// 10. DOWNLOADING
 // ---------------------------------------------------------------------
 
 // Turn the canvas into a JPEG file (as a Promise, so we can "await" it).
@@ -755,7 +964,7 @@ function fileName() {
 
 
 // ---------------------------------------------------------------------
-// 10. SMALL HELPERS
+// 11. SMALL HELPERS
 // ---------------------------------------------------------------------
 
 // Redraw + refresh every button and label. Call this after any change.
@@ -765,6 +974,7 @@ function update() {
   const full = nextEmpty() === -1;
   const canSave = (shooting && full) || state.view === "waiting" || state.view === "done";
 
+  step2.hidden = !(state.view === "start" && full);   // the text step appears after the 4 photos
   sendBtn.disabled = !(shooting && full) || state.busy;
   sendBtn.textContent = state.view === "finish" ? "Send it back" : "Send your half";
   saveBtn.disabled = !canSave || state.busy;
@@ -782,11 +992,16 @@ function update() {
   if (canSave) stripToBlob().then((b) => { state.blob = b; });
 }
 
-// The strip "prints" out of the slot when all 4 photos are in.
+// When all 4 photos are in: the strip "prints", and (when starting) the text step opens.
 function celebrate() {
   restartAnimation(printEl, "printed");
-  strip.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  say(outMsg, state.view === "start" ? "All 4 done! Tap “Send your half”." : "All 4 done! Tap “Send it back”.");
+  if (state.view === "start") {
+    step2.scrollIntoView({ behavior: "smooth", block: "center" });
+    say(outMsg, "Last step: add text at the top if you like, then tap “Send your half”.");
+  } else {
+    strip.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    say(outMsg, "All 4 done! Tap “Send it back”.");
+  }
 }
 
 // Clear your 4 photos and pick 4 new pose ideas.
@@ -808,7 +1023,7 @@ function setBusy(b) {
   update();
 }
 
-// Build a row of chip buttons (filters or themes) from a settings object.
+// Build a row of chip buttons (filters, themes or fonts) from a settings object.
 function buildChips(box, options, current, onPick) {
   box.innerHTML = "";                                  // remove old buttons
   for (const [key, opt] of Object.entries(options)) {
@@ -816,11 +1031,16 @@ function buildChips(box, options, current, onPick) {
     b.type = "button";
     b.className = "chip";
     b.textContent = opt.name;                          // textContent = plain text, never code (safe)
-    if (opt.paper) {                                   // themes get a little colour dot
+    if (opt.paper) {                                   // themes get a little colour swatch
       const dot = document.createElement("span");
       dot.className = "dot";
-      dot.style.background = opt.paper;
+      dot.style.background = opt.swatch || opt.paper;
       b.prepend(dot);
+    }
+    if (opt.family) {                                  // fonts show their name in that font
+      b.style.fontFamily = `"${opt.family}", sans-serif`;
+      b.style.fontStyle = opt.style;
+      b.style.fontWeight = opt.weight;
     }
     b.setAttribute("aria-pressed", String(key === current));
     b.addEventListener("click", () => {
@@ -905,7 +1125,7 @@ function say(el, text) {
   el.textContent = text;
 }
 
-// Remember small settings (your name, strip colour) in this browser. try/catch because
+// Remember small settings (strip colour, strips you started) in this browser. try/catch because
 // some browsers block storage — the app must still work then.
 function remember(key, value) {
   try { localStorage.setItem("booth-" + key, value); } catch { /* ignore */ }
@@ -916,7 +1136,7 @@ function recall(key) {
 
 
 // ---------------------------------------------------------------------
-// 11. WIRING + START-UP
+// 12. WIRING + START-UP
 // ---------------------------------------------------------------------
 // addEventListener("click", fn) = "when this is clicked, run fn".
 
@@ -927,6 +1147,7 @@ saveBtn.addEventListener("click", saveStrip);
 shotInput.addEventListener("change", onPhotoPicked);
 refreshBtn.addEventListener("click", openFromLink);
 newBtn.addEventListener("click", startNew);
+quoteInput.addEventListener("input", update);       // typing the text redraws the strip live
 
 // Share the link with the phone's share sheet (Telegram, WhatsApp…).
 shareBtn.addEventListener("click", () => {
@@ -943,13 +1164,6 @@ copyBtn.addEventListener("click", async () => {
     say(outMsg, "Press Ctrl+C to copy the link.");
   }
 });
-
-// Typing your name or quote redraws the strip live and remembers the name for next time.
-nameInput.addEventListener("input", () => {
-  remember("name", nameInput.value);
-  update();
-});
-quoteInput.addEventListener("input", update);
 
 // Tap a frame on the strip to retake it.
 strip.addEventListener("click", (e) => {
@@ -975,15 +1189,27 @@ buildChips($("filterChips"), FILTERS, state.filter, (key) => {
 if (Object.hasOwn(THEMES, recall("theme"))) state.theme = recall("theme");
 buildChips($("themeChips"), THEMES, state.theme, pickTheme);
 
-// Restore your name, pick the first 4 poses, show the start screen...
-nameInput.value = recall("name") || "";
+// Font chips for the text at the top (shown in step 2).
+buildChips($("fontChips"), FONTS, state.font, (key) => {
+  state.font = key;
+  update();
+});
+
+// Pick the first 4 poses, show the start screen...
 resetShots();
 setView("start");
 // ...then, if the address has ?s=..., open that strip.
 openFromLink();
 
 // Canvas text needs the web fonts loaded first, so redraw once they arrive.
-document.fonts.load("600 84px Caveat").then(() => document.fonts.load("600 150px Outfit")).then(update, update);
+// allSettled = wait for all of them, even if one fails (e.g. Glitten not added yet).
+Promise.allSettled([
+  document.fonts.load("600 58px Caveat"),
+  document.fonts.load("600 150px Outfit"),
+  document.fonts.load("600 28px Glitten"),
+  document.fonts.load('700 28px "Playfair Display"'),
+  ...Object.values(FONTS).map((f) => document.fonts.load(fontCss(f, 40))),
+]).then(update);
 
 // Inside Claude's preview the live camera and the cloud are blocked, but saving works.
 // On your own website, window.claude doesn't exist and this whole block is skipped.
