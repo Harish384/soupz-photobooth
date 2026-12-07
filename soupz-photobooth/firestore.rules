@@ -1,0 +1,39 @@
+rules_version = '2';
+// Who is allowed to read/write what in the database.
+// Paste this into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // A "half" must be: a name, a date, and exactly 4 photos that aren't huge.
+    function validHalf(h) {
+      return h is map
+        && h.keys().hasOnly(['name', 'date', 'photos'])
+        && h.name is string && h.name.size() <= 16
+        && h.date is string && h.date.size() <= 20
+        && h.photos is list && h.photos.size() == 4
+        && h.photos[0] is string && h.photos[0].size() < 200000
+        && h.photos[1] is string && h.photos[1].size() < 200000
+        && h.photos[2] is string && h.photos[2].size() < 200000
+        && h.photos[3] is string && h.photos[3].size() < 200000;
+    }
+
+    match /strips/{id} {
+      // Anyone with the link can open THAT strip, but nobody can list all strips.
+      allow get: if true;
+      allow list: if false;
+
+      // Starting a strip: only these fields, a valid first half, a short quote.
+      allow create: if request.resource.data.keys().hasOnly(['version', 'theme', 'quote', 'starter'])
+        && request.resource.data.theme is string
+        && request.resource.data.quote is string && request.resource.data.quote.size() <= 60
+        && validHalf(request.resource.data.starter);
+
+      // Finishing a strip: you may ONLY add/replace the 'finisher' half.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['finisher'])
+        && validHalf(request.resource.data.finisher);
+
+      // Nobody can delete through the website (you can in the Firebase console).
+      allow delete: if false;
+    }
+  }
+}

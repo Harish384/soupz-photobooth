@@ -1,16 +1,17 @@
 // =====================================================================
 //  Soupz Photobooth — app.js
 //  Read top to bottom:
-//   1. settings (sizes, colours, filters, poses)
+//   1. settings (cloud, sizes, colours, filters, poses)
 //   2. grabbing the HTML elements
 //   3. the app's "state" (everything it remembers)
 //   4. drawing the strip on the <canvas>
 //   5. the camera + the countdown booth
 //   6. photos from files (fallback when there's no live camera)
-//   7. loading a half-strip someone sent you
-//   8. saving / sending the strip
-//   9. small helpers
-//  10. wiring buttons to functions, then starting up
+//   7. the cloud: saving a half and opening a link
+//   8. views (start / finish / waiting / done) and sharing
+//   9. downloading
+//  10. small helpers
+//  11. wiring buttons to functions, then starting up
 // =====================================================================
 "use strict"; // strict mode: the browser reports more mistakes instead of silently ignoring them
 
@@ -19,20 +20,29 @@
 // 1. SETTINGS
 // ---------------------------------------------------------------------
 
-// The strip is 1200 x 1800 pixels = a 4x6 inch print at 300 dots per inch (real photobooth size).
+// The cloud database (Firebase Firestore) that holds strips while they travel between you two.
+// Put your Firebase project ID here (README → "Turn on link sharing").
+// Left empty, the booth still works, but "Send" can't make links.
+const CLOUD = {
+  projectId: "soupz-photobooth",
+};
+
+// The strip is 1200 x 2150 pixels. All positions below are in those pixels.
 const W = 1200;
-const H = 1800;
-const MARGIN = 60;      // empty border around the photos
+const H = 2150;
+const MARGIN = 60;      // empty border on the left and right
 const GUTTER = 40;      // gap between the left column and the right column
 const FRAME_W = 520;    // width of one photo:  (1200 - 60 - 60 - 40) / 2 = 520
-const FRAME_H = 350;    // height of one photo (about 3:2, like a normal camera photo)
-const GAP_Y = 28;       // gap between photos going down
-const FOOTER_Y = 1630;  // the line the names are written on
-const BRAND_Y = 1748;   // the middle of the little "Soupz Photobooth" mark at the very bottom
-const MID = W / 2;      // x = 600: the line that splits "your half" from "their half"
+const FRAME_H = 400;    // height of one photo (a bit taller than a normal 3:2 photo)
+const FRAME_TOP = 190;  // where the first photo starts (the quote goes above it)
+const GAP_Y = 26;       // gap between photos going down
+const QUOTE_Y = 105;    // the middle of the quote line at the top
+const FOOTER_Y = 1965;  // the line the names are written on
+const BRAND_Y = 2085;   // the middle of the little "Soupz Photobooth" mark at the very bottom
+const MID = W / 2;      // x = 600: the line that splits the two halves
+const COUNTDOWN = 5;    // seconds before each photo
 
-// Strip colours. "paper" is the background; the app also READS this colour back
-// from a received photo to know which theme was used (see detectTheme).
+// Strip colours.
 const THEMES = {
   film:  { name: "Film",      paper: "#141414", slot: "#262626", ink: "#f4f1ea", faint: "#5a5a5a", heart: "#ff4f8b" },
   pink:  { name: "Bubblegum", paper: "#f7c5d5", slot: "#efb0c5", ink: "#5b1532", faint: "#c77d98", heart: "#c2185b" },
@@ -65,34 +75,45 @@ const $ = (id) => document.getElementById(id);
 const video = $("video");                 // live camera feed
 const strip = $("strip");                 // the <canvas> we draw the strip on
 const ctx = strip.getContext("2d");       // the "pen" we draw with on that canvas
+const booth = $("booth"), cabin = $("cabin"), printEl = $("print");
+const statusEl = $("status"), statusText = $("statusText"), refreshBtn = $("refreshBtn"), newBtn = $("newBtn");
 const camOff = $("camOff"), camBtn = $("camBtn"), camMsg = $("camMsg");
 const ghost = $("ghost"), poseEl = $("pose"), countEl = $("count"), flashEl = $("flash");
-const nameInput = $("nameInput"), shootBtn = $("shootBtn");
-const themeGroup = $("themeGroup"), loadPanel = $("loadPanel"), loadBtn = $("loadBtn"), loadMsg = $("loadMsg");
-const sendBtn = $("sendBtn"), saveBtn = $("saveBtn"), outMsg = $("outMsg"), printEl = $("print");
-const shotInput = $("shotInput"), stripInput = $("stripInput");
+const nameInput = $("nameInput"), quoteInput = $("quoteInput"), quoteField = $("quoteField");
+const themeGroup = $("themeGroup"), shootBtn = $("shootBtn");
+const sendBtn = $("sendBtn"), saveBtn = $("saveBtn"), outMsg = $("outMsg");
+const sharePanel = $("sharePanel"), linkBox = $("linkBox"), shareBtn = $("shareBtn"), copyBtn = $("copyBtn");
+const shotInput = $("shotInput");
 
 
 // ---------------------------------------------------------------------
 // 3. STATE — everything the app needs to remember, kept in one object
 // ---------------------------------------------------------------------
 const state = {
-  mode: "start",          // "start" = you shoot the LEFT column, "finish" = you shoot the RIGHT column
+  // Which screen we're on:
+  //  "start"   = you're shooting the LEFT half of a new strip
+  //  "finish"  = you opened their link and are shooting the RIGHT half
+  //  "waiting" = you sent your half and are waiting for theirs
+  //  "done"    = both halves are in
+  //  "loading" / "error" = while opening a link
+  view: "start",
   theme: "film",          // key into THEMES
   filter: "colour",       // key into FILTERS
-  raw: [null, null, null, null],    // your 4 photos WITHOUT a filter (null = not taken yet)
-  shots: [null, null, null, null],  // the same 4 photos WITH the filter applied (these get drawn)
+  quote: "",              // text at the top (from the cloud when you open a link)
+  raw: [null, null, null, null],    // YOUR 4 photos without a filter (null = not taken yet)
+  shots: [null, null, null, null],  // the same photos WITH the filter (these get drawn)
   poses: [],              // the 4 pose prompts for this strip
-  base: null,             // finish mode: the half-strip you received, as a 1200x1800 canvas
-  theirShots: [],         // finish mode: their 4 photos cut out of it, to show "copy this pose"
+  id: null,               // this strip's id in the cloud (it's also in the link: ?s=id)
+  starter: null,          // the LEFT half from the cloud: { name, date, photos: [4 image URLs], imgs: [4 images] }
+  finisher: null,         // the RIGHT half from the cloud, once it's been sent
+  shareText: "",          // the message that goes with the link
   stream: null,           // the live camera, once it's on
-  busy: false,            // true during a countdown, so buttons can't be double-pressed
-  blob: null,             // the finished strip as a JPEG file, ready to send
+  busy: false,            // true during a countdown or upload, so buttons can't be double-pressed
+  blob: null,             // the strip as a JPEG file, ready to download
   pickingFor: 0,          // which frame the file picker is filling
 };
 
-// The logo, loaded once so we can stamp it on every strip.
-// When it finishes loading, redraw the strip so the logo appears.
+// The logo, loaded once so we can stamp it on every strip. Redraw when it arrives.
 const logo = new Image();
 logo.onload = () => update();
 logo.src = "logo.webp";
@@ -105,86 +126,56 @@ let claudeDownloads = null;  // only used when this page runs inside Claude's pr
 // 4. DRAWING THE STRIP
 // ---------------------------------------------------------------------
 
-// x position of a column: 0 = left column (the starter), 1 = right column (the finisher)
+// x position of a column: 0 = left (whoever started), 1 = right (whoever finished)
 function colX(col) {
   return MARGIN + col * (FRAME_W + GUTTER);
 }
 
 // y position of a row: 0 = top photo ... 3 = bottom photo
 function rowY(row) {
-  return MARGIN + row * (FRAME_H + GAP_Y);
+  return FRAME_TOP + row * (FRAME_H + GAP_Y);
 }
 
-// Which column is "mine" right now?
+// Which column is "mine" while shooting?
 function myCol() {
-  return state.mode === "start" ? 0 : 1;
+  return state.view === "finish" ? 1 : 0;
+}
+
+// My half as it is right now (name box, today's date, my photos).
+function liveHalf() {
+  return { name: nameInput.value.trim(), date: today(), imgs: state.shots };
+}
+
+// Which half goes in which column, depending on the view. null = an empty column.
+function columns() {
+  if (state.view === "start") return [liveHalf(), null];
+  if (state.view === "finish") return [state.starter, liveHalf()];
+  return [state.starter, state.finisher];         // waiting (finisher is still null) or done
 }
 
 // Redraw the WHOLE strip from scratch. We call this every time anything changes.
 function render() {
   const t = THEMES[state.theme];
-  const me = myCol();
+  const [left, right] = columns();
 
-  // 1) Fill the whole canvas with the paper colour.
-  ctx.fillStyle = t.paper;
+  ctx.fillStyle = t.paper;                        // 1) paper
   ctx.fillRect(0, 0, W, H);
-
-  // 2) Finish mode: lay the half-strip we received down first,
-  //    then paint fresh paper over its right half (where our photos go).
-  if (state.mode === "finish" && state.base) {
-    ctx.drawImage(state.base, 0, 0, W, H);
-    ctx.fillStyle = t.paper;
-    ctx.fillRect(MID, 0, W - MID, H);
-  }
-
-  // 3) Our 4 frames: the photo if it's taken, a numbered empty box if not.
-  for (let i = 0; i < 4; i++) {
-    if (state.shots[i]) ctx.drawImage(state.shots[i], colX(me), rowY(i));
-    else drawSlot(colX(me), rowY(i), String(i + 1), t);
-  }
-
-  // 4) The OTHER column.
-  if (state.mode === "start") {
-    // Leave 4 empty "?" boxes for them, plus "your turn" where their name will go.
-    for (let i = 0; i < 4; i++) drawSlot(colX(1), rowY(i), "?", t);
-    drawName(1, "your turn", "", t, true);
-  } else if (!state.base) {
-    // Finish mode, but nothing loaded yet: show their side as empty too.
-    for (let i = 0; i < 4; i++) drawSlot(colX(0), rowY(i), "?", t);
-  }
-
-  // 5) Our name and today's date under our column.
-  drawName(me, nameInput.value.trim(), today(), t, false);
-
-  // 6) A little heart in the middle, between the two names.
-  drawHeart(MID, FOOTER_Y - 24, 1.1, t.heart);
-
-  // 7) The booth's brand at the bottom, like a real photobooth print.
-  drawBrand(t);
+  drawQuote(state.view === "start" ? quoteInput.value.trim() : state.quote, t); // 2) text at the top
+  drawHalf(0, left, t);                           // 3) left column + its name
+  drawHalf(1, right, t);                          // 4) right column + its name
+  drawHeart(MID, FOOTER_Y - 24, 1.1, t.heart);    // 5) heart between the names
+  drawBrand(t);                                   // 6) logo at the bottom
 }
 
-// Small logo + "Soupz Photobooth", centred at the bottom of the strip.
-function drawBrand(t) {
-  const size = 58;                                  // logo size in canvas pixels
-  const text = "Soupz Photobooth";
-  ctx.font = "600 24px Outfit, sans-serif";
-  const textW = ctx.measureText(text).width;        // how wide the text will be
-  const total = size + 10 + textW;                  // logo + gap + text
-  const left = MID - total / 2;                     // start here so the whole thing is centred
-  // Lay fresh paper down first. In finish mode the received half-strip already has the left
-  // part of this mark on it, and drawing see-through text twice would make it look darker.
-  ctx.fillStyle = t.paper;
-  ctx.fillRect(MID - 200, BRAND_Y - 40, 400, 80);
-  // Only draw the logo once it has loaded (naturalWidth is 0 until then).
-  if (logo.complete && logo.naturalWidth) {
-    ctx.drawImage(logo, left, BRAND_Y - size / 2, size, size);
+// One column: 4 photos (or empty boxes) plus the name and date under it.
+function drawHalf(col, half, t) {
+  for (let i = 0; i < 4; i++) {
+    const img = half && half.imgs[i];              // the photo, if there is one
+    if (img) ctx.drawImage(img, colX(col), rowY(i), FRAME_W, FRAME_H);
+    else drawSlot(colX(col), rowY(i), half ? String(i + 1) : "?", t);
   }
-  ctx.fillStyle = t.ink;
-  ctx.globalAlpha = 0.75;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, left + size + 10, BRAND_Y + 2);
-  ctx.globalAlpha = 1;
+  if (half) drawName(col, half.name, half.date, t, false);
+  else drawName(col, "your turn", "", t, true);    // empty column: leave a note for them
 }
 
 // An empty photo box with a big faint label in the middle.
@@ -192,25 +183,62 @@ function drawSlot(x, y, label, t) {
   ctx.fillStyle = t.slot;
   ctx.fillRect(x, y, FRAME_W, FRAME_H);
   ctx.fillStyle = t.faint;
-  ctx.font = "600 140px Outfit, sans-serif";
+  ctx.font = "600 150px Outfit, sans-serif";
   ctx.textAlign = "center";        // x is the CENTRE of the text
   ctx.textBaseline = "middle";     // y is the MIDDLE of the text
   ctx.fillText(label, x + FRAME_W / 2, y + FRAME_H / 2 + 6);
 }
 
+// The text/quote across the top. Long text wraps onto 2 lines in a smaller size.
+function drawQuote(text, t) {
+  if (!text) return;                               // nothing typed: leave the top plain
+  const maxW = W - 2 * MARGIN;
+  let size = 70;
+  ctx.font = `600 ${size}px Caveat, cursive`;      // `...${x}...` puts a variable inside text
+  let lines = wrapText(text, maxW);
+  if (lines.length > 1) {                          // too long for one line → smaller, max 2 lines
+    size = 54;
+    ctx.font = `600 ${size}px Caveat, cursive`;
+    lines = wrapText(text, maxW).slice(0, 2);
+  }
+  const lineH = size * 1.05;
+  const firstY = QUOTE_Y - ((lines.length - 1) * lineH) / 2;   // centre the block of lines
+  ctx.fillStyle = t.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  lines.forEach((line, i) => ctx.fillText(line, MID, firstY + i * lineH, maxW));
+}
+
+// Split text into lines that fit maxW, word by word (uses the current ctx.font).
+function wrapText(text, maxW) {
+  const lines = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const test = line ? line + " " + word : word;  // the line if we add this word
+    if (ctx.measureText(test).width > maxW && line) {
+      lines.push(line);                            // too wide: finish this line...
+      line = word;                                 // ...and start a new one with the word
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 // A name in handwriting, with the date underneath, centred under a column.
 function drawName(col, text, date, t, faint) {
-  const cx = colX(col) + FRAME_W / 2;            // centre of that column
+  const cx = colX(col) + FRAME_W / 2;             // centre of that column
   ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";               // y = the line letters "sit" on
+  ctx.textBaseline = "alphabetic";                // y = the line letters "sit" on
   ctx.fillStyle = faint ? t.faint : t.ink;
   ctx.font = "600 84px Caveat, cursive";
-  if (text) ctx.fillText(text, cx, FOOTER_Y, FRAME_W - 60); // last number = max width; long names get squeezed
+  if (text) ctx.fillText(text, cx, FOOTER_Y, FRAME_W - 80); // last number = max width
   if (date) {
     ctx.font = "400 28px Outfit, sans-serif";
-    ctx.globalAlpha = 0.7;                       // 70% see-through for a softer look
+    ctx.globalAlpha = 0.7;                        // 70% see-through for a softer look
     ctx.fillText(date, cx, FOOTER_Y + 54);
-    ctx.globalAlpha = 1;                         // always reset, or everything after is see-through too
+    ctx.globalAlpha = 1;                          // always reset it
   }
 }
 
@@ -228,6 +256,24 @@ function drawHeart(cx, cy, size, colour) {
   ctx.restore();                 // put the pen settings back
 }
 
+// Small logo + "Soupz Photobooth", centred at the bottom of the strip.
+function drawBrand(t) {
+  const size = 58;
+  const text = "Soupz Photobooth";
+  ctx.font = "600 24px Outfit, sans-serif";
+  const textW = ctx.measureText(text).width;       // how wide the text will be
+  const left = MID - (size + 10 + textW) / 2;      // start here so logo + gap + text is centred
+  if (logo.complete && logo.naturalWidth) {        // only once the logo has loaded
+    ctx.drawImage(logo, left, BRAND_Y - size / 2, size, size);
+  }
+  ctx.fillStyle = t.ink;
+  ctx.globalAlpha = 0.75;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, left + size + 10, BRAND_Y + 2);
+  ctx.globalAlpha = 1;
+}
+
 
 // ---------------------------------------------------------------------
 // 5. CAMERA + COUNTDOWN BOOTH
@@ -236,7 +282,6 @@ function drawHeart(cx, cy, size, colour) {
 // Ask for the camera and show it in the <video>.
 async function startCamera() {
   unlockAudio();
-  // Some browsers (or very old ones) don't have a camera API at all.
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     return cameraUnavailable("This browser can't open a camera here.");
   }
@@ -250,7 +295,6 @@ async function startCamera() {
     await video.play();
     camOff.hidden = true;             // hide the "Turn on camera" overlay
   } catch (err) {
-    // err.name tells us WHY it failed.
     cameraUnavailable(err.name === "NotAllowedError"
       ? "Camera permission was blocked."
       : "Couldn't find or open a camera.");
@@ -266,46 +310,35 @@ function cameraUnavailable(why) {
   update();
 }
 
-// The main booth: 3-2-1 countdown + flash for every empty frame, one after another.
+// The main booth: countdown + flash for every empty frame, one after another.
 async function runBooth() {
   unlockAudio();
-  if (state.busy) return;                                        // already running
-  if (state.mode === "finish" && !state.base) {
-    return say(loadMsg, "Load the half-strip you were sent first.");
-  }
+  if (state.busy) return;
+  if (nextEmpty() === -1) resetShots();                          // all 4 full → start over
+  if (!state.stream) return pickPhotoFor(nextEmpty());           // no camera → file picker
 
-  // If every frame is full, start over.
-  if (nextEmpty() === -1) resetShots();
-
-  // No live camera → open the file picker for the next empty frame instead.
-  if (!state.stream) return pickPhotoFor(nextEmpty());
-
-  // Make a list of the frames still empty, e.g. [0, 1, 2, 3] or [2, 3].
-  const todo = [0, 1, 2, 3].filter((i) => !state.shots[i]);
-
-  // On phones the button is below the camera, so scroll the camera into view first.
-  $("viewfinder").scrollIntoView({ behavior: "smooth", block: "center" });
+  const todo = [0, 1, 2, 3].filter((i) => !state.shots[i]);      // the empty frames, e.g. [0,1,2,3]
+  $("viewfinder").scrollIntoView({ behavior: "smooth", block: "center" }); // phones: show the camera
   setBusy(true);
   for (const i of todo) {
     await shootFrame(i);   // wait for this photo to finish before starting the next
     await sleep(800);      // a short breather between photos
   }
   setBusy(false);
-  update();
   if (nextEmpty() === -1) celebrate();
 }
 
 // Take ONE photo for frame i (used by the booth and by "tap to retake").
 async function shootFrame(i) {
   showHint(i);
-  for (let n = 3; n >= 1; n--) {        // 3, 2, 1
+  for (let n = COUNTDOWN; n >= 1; n--) {  // 5, 4, 3, 2, 1
     showCount(n);
     beep(660);
-    await sleep(1000);                  // wait 1 second
+    await sleep(1000);                    // wait 1 second
   }
   showCount("");
-  beep(1320, 0.2);                      // higher "click" sound
-  restartAnimation(flashEl, "go");      // white flash
+  beep(1320, 0.2);                        // higher "click" sound
+  restartAnimation(flashEl, "go");        // white flash
   state.raw[i] = captureFrame(video, video.videoWidth, video.videoHeight, true);
   state.shots[i] = filtered(state.raw[i]);
   render();
@@ -314,13 +347,11 @@ async function shootFrame(i) {
 // Retake a single frame when you tap it on the strip.
 async function retake(i) {
   if (state.busy) return;
-  if (state.mode === "finish" && !state.base) return say(loadMsg, "Load the half-strip first.");
   if (!state.stream) return pickPhotoFor(i);
   unlockAudio();
   setBusy(true);
   await shootFrame(i);
   setBusy(false);
-  update();
   if (nextEmpty() === -1) celebrate();
 }
 
@@ -384,18 +415,18 @@ function applyFilter(g, name) {
   g.putImageData(img, 0, 0);                           // write the changed pixels back
 }
 
-// Show what to do for frame i: a pose idea, or (finish mode) their photo to copy.
+// Show what to do for frame i: a pose idea, or (finish view) their photo to copy.
 function showHint(i) {
-  if (i < 0) {                                         // -1 = nothing left to shoot
+  const shooting = state.view === "start" || state.view === "finish";
+  if (i < 0 || !shooting) {                            // nothing left to shoot
     poseEl.hidden = true;
     ghost.hidden = true;
     return;
   }
-  if (state.mode === "finish") {
-    if (!state.base) { poseEl.hidden = true; ghost.hidden = true; return; }
-    ghost.src = state.theirShots[i];
+  if (state.view === "finish") {
+    ghost.src = state.starter.photos[i];               // their photo for this row
     ghost.hidden = false;
-    poseEl.textContent = `Frame ${i + 1} · copy their pose`;
+    poseEl.textContent = `Frame ${i + 1} · copy the pose`;
   } else {
     ghost.hidden = true;
     poseEl.textContent = `Frame ${i + 1} · ${state.poses[i]}`;
@@ -426,7 +457,7 @@ async function onPhotoPicked() {
   const file = shotInput.files[0];
   if (!file) return;                                   // they cancelled
   try {
-    const img = await loadImage(file);
+    const img = await loadImage(URL.createObjectURL(file));
     const i = state.pickingFor;
     state.raw[i] = captureFrame(img, img.naturalWidth, img.naturalHeight, false);
     state.shots[i] = filtered(state.raw[i]);
@@ -439,70 +470,241 @@ async function onPhotoPicked() {
 
 
 // ---------------------------------------------------------------------
-// 7. LOADING A HALF-STRIP SOMEONE SENT YOU
+// 7. THE CLOUD (Firebase Firestore, talked to with plain fetch)
 // ---------------------------------------------------------------------
-// The trick: the half-strip PHOTO itself carries their 4 pictures. Because we know
-// exactly where every frame sits (colX/rowY), we can cut them back out.
+// Firestore is Google's online database. We talk to it with its "REST API":
+// ordinary web requests (like loading a page) that send and receive JSON text.
+// Each strip is one "document" in a collection called "strips":
+//   strips/{id} = { theme, quote, starter: {name, date, photos}, finisher: {name, date, photos} }
+// The photos are saved as text ("data URLs"), which is fine for 8 small JPEGs.
 
-async function loadHalfStrip(file) {
+function cloudReady() {
+  return CLOUD.projectId !== "";
+}
+
+// Build the web address for a document, e.g. .../documents/strips/AbC123
+function cloudUrl(path, query = "") {
+  const base = `https://firestore.googleapis.com/v1/projects/${CLOUD.projectId}/databases/(default)/documents/${path}`;
+  return query ? `${base}?${query}` : base;
+}
+
+// Save a brand-new strip (your half) under a new id.
+async function cloudCreate(id, data) {
+  const res = await fetch(cloudUrl("strips", `documentId=${id}`), {
+    method: "POST",                                    // POST = "create something"
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: toFields(data) }),  // JSON.stringify turns an object into text
+  });
+  if (!res.ok) throw new Error(`upload failed (${res.status})`);  // res.ok = status 200–299
+}
+
+// Load a strip. Returns null if there's no strip with that id.
+async function cloudGet(id) {
+  const res = await fetch(cloudUrl(`strips/${id}`));  // GET = "give me this" (the default)
+  if (res.status === 404) return null;                // 404 = not found
+  if (!res.ok) throw new Error(`load failed (${res.status})`);
+  const doc = await res.json();                       // read the reply as JSON → an object
+  return fromFields(doc.fields || {});
+}
+
+// Add the finisher's half to an existing strip. The other fields are left alone.
+async function cloudAddFinisher(id, half) {
+  const query = "updateMask.fieldPaths=finisher&currentDocument.exists=true";
+  const res = await fetch(cloudUrl(`strips/${id}`, query), {
+    method: "PATCH",                                   // PATCH = "change part of something"
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: { finisher: toValue(half) } }),
+  });
+  if (!res.ok) throw new Error(`upload failed (${res.status})`);
+}
+
+// Firestore wants every value labelled with its type, e.g. "hi" → { stringValue: "hi" }.
+// These 4 small functions convert between normal JavaScript objects and that format.
+function toValue(v) {
+  if (typeof v === "string") return { stringValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toValue) } };
+  if (v && typeof v === "object") return { mapValue: { fields: toFields(v) } };
+  return { nullValue: null };
+}
+function toFields(obj) {
+  const fields = {};
+  for (const [key, v] of Object.entries(obj)) fields[key] = toValue(v);
+  return fields;
+}
+function fromValue(v) {
+  if ("stringValue" in v) return v.stringValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fromValue);
+  if ("mapValue" in v) return fromFields(v.mapValue.fields || {});
+  return null;
+}
+function fromFields(fields) {
+  const obj = {};
+  for (const [key, v] of Object.entries(fields)) obj[key] = fromValue(v);
+  return obj;
+}
+
+// Your half, packed for the cloud: each photo becomes a JPEG "data URL" (an image written as text).
+function packMyHalf() {
+  return {
+    name: nameInput.value.trim(),
+    date: today(),
+    photos: state.shots.map((c) => c.toDataURL("image/jpeg", 0.8)),
+  };
+}
+
+// A half from the cloud → something we can draw. Data from the internet is checked first.
+async function unpackHalf(h) {
+  if (!h || !Array.isArray(h.photos) || h.photos.length !== 4) return null;
+  if (!h.photos.every((p) => typeof p === "string" && p.startsWith("data:image/jpeg;base64,"))) return null;
+  const imgs = await Promise.all(h.photos.map(loadImage));   // load all 4 at the same time
+  return { name: String(h.name || "").slice(0, 16), date: String(h.date || "").slice(0, 20), photos: h.photos, imgs };
+}
+
+// "Send": upload your half, then show the link to share.
+async function send() {
+  if (!cloudReady()) {
+    return say(outMsg, "Link sharing isn't switched on yet (README → “Turn on link sharing”). You can still Download.");
+  }
+  setBusy(true);
+  say(outMsg, "Uploading…");
   try {
-    const img = await loadImage(file);
-    // Check the shape. A real strip is 2:3. Screenshots and random photos won't match.
-    const ratio = img.naturalWidth / img.naturalHeight;
-    if (Math.abs(ratio - W / H) > 0.03) throw new Error("wrong shape");
+    if (state.view === "start") {
+      const id = randomId();
+      const half = packMyHalf();
+      state.quote = quoteInput.value.trim();
+      await cloudCreate(id, { version: "2", theme: state.theme, quote: state.quote, starter: half });
+      rememberMine(id);                                 // so this browser knows you started it
+      state.id = id;
+      state.starter = { ...half, imgs: state.shots.slice() }; // "..." copies all the fields of half
+      setLinkInAddressBar(id);
+      setView("waiting");
+      showShare("Your turn ♥ Open this to finish our Soupz Photobooth strip:");
+    } else {
+      const half = packMyHalf();
+      await cloudAddFinisher(state.id, half);
+      state.finisher = { ...half, imgs: state.shots.slice() };
+      setView("done");
+      showShare("Our Soupz Photobooth strip is done ♥");
+    }
+    say(outMsg, "");
+  } catch (err) {
+    say(outMsg, `Couldn't upload (${err.message}). Check your internet and try again.`);
+  }
+  setBusy(false);
+}
 
-    // Redraw it at exactly 1200x1800 so our frame positions line up,
-    // even if Telegram/WhatsApp shrank the photo when sending.
-    const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
-    const g = c.getContext("2d", { willReadFrequently: true });
-    g.drawImage(img, 0, 0, W, H);
-
-    state.theme = detectTheme(g);                      // read the paper colour → which theme
-    state.base = c;
-    state.theirShots = [0, 1, 2, 3].map((i) => cropToDataURL(c, colX(0), rowY(i)));
+// Opening the page with ?s=SOMEID in the address → load that strip.
+async function openFromLink() {
+  const id = new URLSearchParams(location.search).get("s");  // read "?s=..." from the address
+  if (!id) return;                                          // no link → normal new strip
+  if (!/^[A-Za-z0-9]{8,40}$/.test(id)) return showError("That link looks broken. Ask them to send it again.");
+  if (!cloudReady()) return showError("Link sharing isn't switched on for this site yet.");
+  state.id = id;
+  setView("loading");
+  try {
+    const data = await cloudGet(id);
+    if (!data) return showError("This strip doesn't exist. The link may be cut off. Ask them to send it again.");
+    state.theme = Object.hasOwn(THEMES, data.theme) ? data.theme : "film";
+    state.quote = String(data.quote || "").slice(0, 60);
+    state.starter = await unpackHalf(data.starter);
+    state.finisher = await unpackHalf(data.finisher);
+    if (!state.starter) return showError("This strip couldn't be read.");
     resetShots();
-    say(loadMsg, `Loaded! Strip colour: ${THEMES[state.theme].name}. Now copy their poses on the right.`);
-    update();
-  } catch {
-    say(loadMsg, "That doesn't look like a half-strip from this booth. Use the original photo, not a screenshot.");
+    if (state.finisher) setView("done");             // both halves in → show the finished strip
+    else if (isMine(id)) setView("waiting");          // you started it → wait for them
+    else setView("finish");                           // someone else's → your turn!
+  } catch (err) {
+    showError("Couldn't load this strip. Check your internet and refresh the page.");
   }
-}
-
-// Average the colour of a small patch in the top-left corner (always plain paper),
-// then find the theme whose paper colour is closest.
-function detectTheme(g) {
-  const px = g.getImageData(8, 8, 24, 24).data;
-  let r = 0, gr = 0, b = 0;
-  const n = px.length / 4;                             // number of pixels in the patch
-  for (let i = 0; i < px.length; i += 4) {
-    r += px[i]; gr += px[i + 1]; b += px[i + 2];
-  }
-  r /= n; gr /= n; b /= n;                             // averages
-
-  let best = "paper";
-  let bestDist = Infinity;
-  for (const [key, t] of Object.entries(THEMES)) {     // loop over every theme
-    const [tr, tg, tb] = hexToRgb(t.paper);
-    const dist = (r - tr) ** 2 + (gr - tg) ** 2 + (b - tb) ** 2; // "distance" between two colours
-    if (dist < bestDist) { bestDist = dist; best = key; }
-  }
-  return best;
-}
-
-// Cut one frame out of a canvas and turn it into an image URL we can put in an <img>.
-function cropToDataURL(src, x, y) {
-  const c = document.createElement("canvas");
-  c.width = FRAME_W;
-  c.height = FRAME_H;
-  c.getContext("2d").drawImage(src, x, y, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
-  return c.toDataURL("image/jpeg", 0.8);
 }
 
 
 // ---------------------------------------------------------------------
-// 8. SAVING / SENDING
+// 8. VIEWS AND SHARING
+// ---------------------------------------------------------------------
+
+// Switch screens: show/hide the right parts of the page, set the message, redraw.
+function setView(view) {
+  state.view = view;
+  const shooting = view === "start" || view === "finish";
+  cabin.hidden = !shooting;                     // camera + controls only while shooting
+  booth.classList.toggle("solo", !shooting);    // CSS centres the strip when it's alone
+  quoteField.hidden = view !== "start";         // whoever STARTS writes the quote...
+  themeGroup.hidden = view !== "start";         // ...and picks the colour
+  sendBtn.hidden = !shooting;
+  refreshBtn.hidden = view !== "waiting";
+  newBtn.hidden = view === "start" || view === "loading";
+  if (shooting) sharePanel.hidden = true;
+
+  const who = state.starter && state.starter.name ? state.starter.name : "They";
+  const messages = {
+    start: "",
+    finish: `${who} started this strip ♥ Copy the pose in each row on the left, then send it back.`,
+    waiting: "Your half is saved. Send the link. When they finish, open the same link to see the whole strip.",
+    done: "The strip is complete ♥ Download it to keep it.",
+    loading: "Opening the strip…",
+  };
+  if (view !== "error") statusText.textContent = messages[view];
+  statusEl.hidden = view === "start";
+  update();
+}
+
+function showError(text) {
+  statusText.textContent = text;
+  setView("error");
+}
+
+// Show the link box with Share / Copy buttons.
+function showShare(text) {
+  state.shareText = text;
+  linkBox.value = linkFor(state.id);
+  sharePanel.hidden = false;
+  shareBtn.hidden = !navigator.share;           // some computers can't share; Copy still works
+}
+
+// The full link for a strip id.
+function linkFor(id) {
+  return `${location.origin}${location.pathname}?s=${id}`;
+}
+
+// Put ?s=id in the address bar without reloading, so refreshing the page reopens this strip.
+function setLinkInAddressBar(id) {
+  history.replaceState(null, "", id ? `?s=${id}` : location.pathname);
+}
+
+// Back to a fresh strip.
+function startNew() {
+  if (state.busy) return;
+  setLinkInAddressBar(null);
+  state.id = null;
+  state.starter = state.finisher = null;
+  state.quote = "";
+  state.theme = Object.hasOwn(THEMES, recall("theme")) ? recall("theme") : "film";
+  buildChips($("themeChips"), THEMES, state.theme, pickTheme);
+  resetShots();
+  setView("start");
+}
+
+// Remember which strips YOU started (in this browser), so opening your own link shows "waiting".
+function rememberMine(id) {
+  const mine = (recall("mine") || "").split(",").filter(Boolean);
+  mine.push(id);
+  remember("mine", mine.slice(-50).join(","));  // keep the last 50
+}
+function isMine(id) {
+  return (recall("mine") || "").split(",").includes(id);
+}
+
+// A random id like "Kp3xQm8vRt2wZa" — long enough that nobody can guess it.
+function randomId() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(14));   // 14 truly random numbers
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}
+
+
+// ---------------------------------------------------------------------
+// 9. DOWNLOADING
 // ---------------------------------------------------------------------
 
 // Turn the canvas into a JPEG file (as a Promise, so we can "await" it).
@@ -510,35 +712,33 @@ function stripToBlob() {
   return new Promise((resolve) => strip.toBlob(resolve, "image/jpeg", 0.92));
 }
 
-// tryShare = true  → on phones, open the share sheet (Telegram, WhatsApp...)
-// tryShare = false → just download it
-async function saveStrip(tryShare) {
+async function saveStrip() {
   const blob = state.blob || (await stripToBlob());
   const file = new File([blob], fileName(), { type: "image/jpeg" });
 
-  // Option 1: the phone's share sheet. canShare checks the browser can share files.
-  if (tryShare && navigator.canShare && navigator.canShare({ files: [file] })) {
+  // Phones: the share sheet has "Save Image", which puts it straight into your photos.
+  const isPhone = matchMedia("(pointer: coarse)").matches;
+  if (isPhone && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], text: shareText() });
-      return say(outMsg, state.mode === "start" ? "Sent! Now wait for their half ♥" : "Sent ♥");
+      await navigator.share({ files: [file] });
+      return;
     } catch (err) {
       if (err.name === "AbortError") return;           // they closed the share sheet
-      // any other error: fall through to a normal download
     }
   }
 
-  // Option 2: inside Claude's preview window, downloads go through Claude's helper.
+  // Inside Claude's preview window, downloads go through Claude's helper.
   if (claudeDownloads) {
     try {
       await claudeDownloads.save({ filename: file.name, data: blob });
-      say(outMsg, "Saved. Send that photo to them on Telegram or WhatsApp.");
+      say(outMsg, "Saved.");
     } catch {
       say(outMsg, "Download cancelled.");
     }
     return;
   }
 
-  // Option 3: a normal download — make an invisible link and "click" it.
+  // Everywhere else: a normal download — make an invisible link and "click" it.
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);                  // a temporary address for the file
   a.download = file.name;
@@ -546,58 +746,47 @@ async function saveStrip(tryShare) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000); // free the memory afterwards
-  say(outMsg, tryShare
-    ? "Downloaded. Send that photo to them on Telegram or WhatsApp (as a file keeps it sharpest)."
-    : "Downloaded.");
+  say(outMsg, "Downloaded.");
 }
 
 function fileName() {
-  return state.mode === "start" ? `soupz-half-${stamp()}.jpg` : `soupz-strip-${stamp()}.jpg`;
-}
-
-function shareText() {
-  const page = location.origin + location.pathname;
-  return state.mode === "start"
-    ? `Your turn on Soupz Photobooth ♥ Open ${page}, tap “Finish a strip” and choose this photo.`
-    : "Our Soupz Photobooth strip is done ♥";
+  return state.view === "done" ? `soupz-strip-${stamp()}.jpg` : `soupz-half-${stamp()}.jpg`;
 }
 
 
 // ---------------------------------------------------------------------
-// 9. SMALL HELPERS
+// 10. SMALL HELPERS
 // ---------------------------------------------------------------------
 
 // Redraw + refresh every button and label. Call this after any change.
 function update() {
   render();
-  const done = nextEmpty() === -1;
-  sendBtn.disabled = !done || state.busy;
-  saveBtn.disabled = !done || state.busy;
-  sendBtn.textContent = state.mode === "start" ? "Send your half" : "Send it back";
+  const shooting = state.view === "start" || state.view === "finish";
+  const full = nextEmpty() === -1;
+  const canSave = (shooting && full) || state.view === "waiting" || state.view === "done";
 
-  // The shoot button's label depends on the situation.
+  sendBtn.disabled = !(shooting && full) || state.busy;
+  sendBtn.textContent = state.view === "finish" ? "Send it back" : "Send your half";
+  saveBtn.disabled = !canSave || state.busy;
+
   const next = nextEmpty();
   if (state.stream) {
-    shootBtn.textContent = done ? "Shoot all 4 again" : next === 0 ? "Start the booth" : "Shoot the rest";
+    shootBtn.textContent = full ? "Shoot all 4 again" : next === 0 ? "Start the booth" : "Shoot the rest";
   } else {
-    shootBtn.textContent = done ? "Start over" : `Add photo ${next + 1} of 4`;
+    shootBtn.textContent = full ? "Start over" : `Add photo ${next + 1} of 4`;
   }
-
   if (!state.busy) showHint(next);
 
-  // Prepare the JPEG in the background, so "Send" is instant when pressed.
+  // Prepare the JPEG in the background, so Download is instant when pressed.
   state.blob = null;
-  if (done) stripToBlob().then((b) => { state.blob = b; });
+  if (canSave) stripToBlob().then((b) => { state.blob = b; });
 }
 
 // The strip "prints" out of the slot when all 4 photos are in.
 function celebrate() {
   restartAnimation(printEl, "printed");
-  strip.scrollIntoView({ behavior: "smooth", block: "nearest" }); // on phones, show the strip
-
-  say(outMsg, state.mode === "start"
-    ? "Your half is ready. Send it over!"
-    : "Strip complete ♥ Send it back so you both have it.");
+  strip.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  say(outMsg, state.view === "start" ? "All 4 done! Tap “Send your half”." : "All 4 done! Tap “Send it back”.");
 }
 
 // Clear your 4 photos and pick 4 new pose ideas.
@@ -612,32 +801,10 @@ function nextEmpty() {
   return state.shots.findIndex((s) => !s);
 }
 
-// Switch between "Start a strip" and "Finish a strip".
-function setMode(mode) {
-  if (state.busy) return;
-  state.mode = mode;
-  state.base = null;
-  state.theirShots = [];
-  if (mode === "start") state.theme = recall("theme") in THEMES ? recall("theme") : "film";
-  resetShots();
-  // Highlight the right tab.
-  document.querySelectorAll(".mode").forEach((b) => {
-    const on = b.dataset.mode === mode;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-selected", String(on));
-  });
-  loadPanel.hidden = mode !== "finish";
-  themeGroup.hidden = mode !== "start";   // whoever STARTS the strip picks its colour
-  say(outMsg, "");
-  say(loadMsg, "");
-  update();
-}
-
-// Lock/unlock buttons while the countdown runs.
+// Lock/unlock buttons while the countdown or an upload runs.
 function setBusy(b) {
   state.busy = b;
   shootBtn.disabled = b;
-  document.querySelectorAll(".mode").forEach((m) => { m.disabled = b; });
   update();
 }
 
@@ -664,20 +831,20 @@ function buildChips(box, options, current, onPick) {
   }
 }
 
-// Load a File into an <img>, and wait until it's ready.
-function loadImage(file) {
+function pickTheme(key) {
+  state.theme = key;
+  remember("theme", key);
+  update();
+}
+
+// Load an image from a URL (a file's temporary URL, or a data URL), and wait until it's ready.
+function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = reject;
-    img.src = URL.createObjectURL(file);
+    img.src = src;
   });
-}
-
-// "#f7c5d5" → [247, 197, 213]. Hex is base 16; >> and & pull out each 8-bit colour.
-function hexToRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 // A short beep using the Web Audio API (no sound files needed).
@@ -749,31 +916,44 @@ function recall(key) {
 
 
 // ---------------------------------------------------------------------
-// 10. WIRING + START-UP
+// 11. WIRING + START-UP
 // ---------------------------------------------------------------------
 // addEventListener("click", fn) = "when this is clicked, run fn".
 
 camBtn.addEventListener("click", startCamera);
 shootBtn.addEventListener("click", runBooth);
-sendBtn.addEventListener("click", () => saveStrip(true));
-saveBtn.addEventListener("click", () => saveStrip(false));
+sendBtn.addEventListener("click", send);
+saveBtn.addEventListener("click", saveStrip);
 shotInput.addEventListener("change", onPhotoPicked);
-loadBtn.addEventListener("click", () => { stripInput.value = ""; stripInput.click(); });
-stripInput.addEventListener("change", () => { if (stripInput.files[0]) loadHalfStrip(stripInput.files[0]); });
+refreshBtn.addEventListener("click", openFromLink);
+newBtn.addEventListener("click", startNew);
 
-// Mode tabs
-document.querySelectorAll(".mode").forEach((b) => {
-  b.addEventListener("click", () => setMode(b.dataset.mode));
+// Share the link with the phone's share sheet (Telegram, WhatsApp…).
+shareBtn.addEventListener("click", () => {
+  navigator.share({ title: "Soupz Photobooth", text: state.shareText, url: linkBox.value }).catch(() => {});
 });
 
-// Typing your name redraws the strip live and remembers it for next time.
+// Copy the link. If the browser blocks copying, select the text so Ctrl+C works.
+copyBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(linkBox.value);
+    say(outMsg, "Link copied. Paste it to them on Telegram or WhatsApp.");
+  } catch {
+    linkBox.select();
+    say(outMsg, "Press Ctrl+C to copy the link.");
+  }
+});
+
+// Typing your name or quote redraws the strip live and remembers the name for next time.
 nameInput.addEventListener("input", () => {
   remember("name", nameInput.value);
   update();
 });
+quoteInput.addEventListener("input", update);
 
 // Tap a frame on the strip to retake it.
 strip.addEventListener("click", (e) => {
+  if (state.view !== "start" && state.view !== "finish") return;
   const box = strip.getBoundingClientRect();           // where the canvas is on screen, and its size
   const x = (e.clientX - box.left) * (W / box.width);  // convert screen position → canvas pixels
   const y = (e.clientY - box.top) * (H / box.height);
@@ -784,18 +964,6 @@ strip.addEventListener("click", (e) => {
   }
 });
 
-// Drag-and-drop a half-strip onto the strip (computers).
-strip.addEventListener("dragover", (e) => { e.preventDefault(); strip.classList.add("drop"); });
-strip.addEventListener("dragleave", () => strip.classList.remove("drop"));
-strip.addEventListener("drop", (e) => {
-  e.preventDefault();                                   // stop the browser opening the image itself
-  strip.classList.remove("drop");
-  const file = e.dataTransfer.files[0];
-  if (!file) return;
-  if (state.mode !== "finish") setMode("finish");
-  loadHalfStrip(file);
-});
-
 // Filter chips: changing the filter re-applies it to photos you've already taken.
 buildChips($("filterChips"), FILTERS, state.filter, (key) => {
   state.filter = key;
@@ -803,26 +971,23 @@ buildChips($("filterChips"), FILTERS, state.filter, (key) => {
   update();
 });
 
-// Theme chips (only shown in start mode).
-const savedTheme = recall("theme");
-if (savedTheme in THEMES) state.theme = savedTheme;
-buildChips($("themeChips"), THEMES, state.theme, (key) => {
-  state.theme = key;
-  remember("theme", key);
-  update();
-});
+// Theme chips (only shown when starting a strip).
+if (Object.hasOwn(THEMES, recall("theme"))) state.theme = recall("theme");
+buildChips($("themeChips"), THEMES, state.theme, pickTheme);
 
-// Restore your name, pick the first 4 poses, draw the empty strip.
+// Restore your name, pick the first 4 poses, show the start screen...
 nameInput.value = recall("name") || "";
 resetShots();
-update();
+setView("start");
+// ...then, if the address has ?s=..., open that strip.
+openFromLink();
 
 // Canvas text needs the web fonts loaded first, so redraw once they arrive.
-document.fonts.load("600 84px Caveat").then(() => document.fonts.load("600 140px Outfit")).then(update, update);
+document.fonts.load("600 84px Caveat").then(() => document.fonts.load("600 150px Outfit")).then(update, update);
 
-// Inside Claude's preview the live camera is blocked, but saving works through Claude's helper.
+// Inside Claude's preview the live camera and the cloud are blocked, but saving works.
 // On your own website, window.claude doesn't exist and this whole block is skipped.
 if (window.claude && typeof window.claude.use === "function") {
-  cameraUnavailable("The live camera is blocked inside this preview — it works once the page is on its own site.");
+  cameraUnavailable("The live camera is blocked inside this preview. It works on your real site.");
   window.claude.use("downloads").then((d) => { claudeDownloads = d; }).catch(() => {});
 }

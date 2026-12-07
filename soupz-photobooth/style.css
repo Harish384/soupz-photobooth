@@ -84,6 +84,22 @@ h1 {
 @media (min-width: 900px) {
   .booth { grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr); }  /* wide: cabin bigger than print */
 }
+/* When there's nothing to shoot (waiting / done), the strip sits alone in the middle */
+.booth.solo { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.booth.solo .print { width: min(100%, 460px); }
+
+/* Status card across the top of the booth */
+.status {
+  grid-column: 1 / -1;                        /* span every column */
+  width: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: rgb(0 0 0 / .28);
+}
+.status p { margin: 0; font-size: 17px; font-weight: 600; max-width: 60ch; }
+.status-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* ---------- 5. The cabin panel ---------- */
 .cabin {
@@ -94,41 +110,12 @@ h1 {
   box-shadow: 0 24px 60px rgb(0 0 0 / .35);
 }
 
-/* Mode switch — a two-part "segmented" control */
-.modes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  background: var(--line);
-  border-radius: 999px;
-  padding: 4px;
-  margin-bottom: 14px;
-}
-.mode {
-  min-height: 44px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  font: 600 16px "Outfit", sans-serif;
-  cursor: pointer;
-}
-.mode.on { background: var(--panel); box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
-
-/* Load panel (finish mode) */
-.load {
-  border: 2px dashed var(--line);
-  border-radius: 16px;
-  padding: 14px 16px;
-  margin-bottom: 14px;
-}
-.load p { margin: 0 0 10px; }
-
 /* ---------- 6. Viewfinder ----------
    position: relative on the box + position: absolute on the layers
    = layers stack on top of each other inside the box. */
 .viewfinder {
   position: relative;
-  aspect-ratio: 520 / 350;                    /* exactly the same shape as one strip photo */
+  aspect-ratio: 520 / 400;                    /* exactly the same shape as one strip photo */
   background: #0c0c0c;
   border: 10px solid #1b1b1b;
   border-radius: 18px;
@@ -216,6 +203,7 @@ h1 {
 .chip[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--panel); }
 .dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgb(127 127 127 / .5); }
 .hint { margin: 0; color: var(--soft); font-size: 14px; }
+.opt { font-weight: 400; color: var(--soft); }
 .msg { margin: 0; min-height: 1.4em; font-size: 15px; }
 
 /* ---------- 8. Buttons ---------- */
@@ -233,7 +221,7 @@ h1 {
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #2b0612; }
 .btn.light { color: var(--on-red); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
-.btn:not(:disabled):active, .chip:active, .mode:active { transform: translateY(1px); }
+.btn:not(:disabled):active, .chip:active { transform: translateY(1px); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ---------- 9. The print side ---------- */
@@ -250,7 +238,7 @@ h1 {
 #strip {
   width: min(100%, 400px);
   height: auto;
-  aspect-ratio: 2 / 3;
+  aspect-ratio: 1200 / 2150;                  /* same shape as the canvas */
   border-radius: 4px;
   transform: rotate(-1.2deg);
   box-shadow: 0 22px 44px rgb(0 0 0 / .45);
@@ -266,6 +254,20 @@ h1 {
 }
 .out { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
 .print .msg { margin-top: 10px; text-align: center; color: var(--on-red); }
+
+/* The link box that appears after sending */
+.share { width: min(100%, 460px); margin-top: 18px; display: grid; gap: 6px; font-weight: 600; }
+.share-row { display: flex; gap: 8px; }
+.share input {
+  flex: 1;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 15px "Outfit", sans-serif;
+}
 
 /* ---------- 10. How-it-works footer ---------- */
 .how {

@@ -1,24 +1,20 @@
 # Soupz Photobooth 📸
 
-A long-distance photobooth for two people. One person shoots the **left** strip of a 4×2 photobooth print and sends it over. The other person loads it, copies the poses in the **right** strip, and the print is done.
+A long-distance photobooth for two people. One person shoots the **left** strip of a 4×2 photobooth print and sends a link. The other person opens it, sees those 4 photos already in place, copies the poses in the **right** strip, and sends it back. Both of you can then open the same link to see and download the finished strip.
 
-Built with plain **HTML, CSS and JavaScript**: no frameworks, no server, no accounts.
+Built with plain **HTML, CSS and JavaScript**, plus **Firebase Firestore** as a tiny database.
 
 ---
 
-## How it works (the clever bit)
+## How it works
 
-There's no database. **The photo is the message.**
+1. Person A takes 4 photos (5-second countdown each), picks a strip colour and types some text for the top.
+2. **Send your half** uploads A's half to Firestore under a random id, and gives a link like `.../?s=Kp3xQm8vRt2wZa`.
+3. Person B opens the link. The app reads `?s=...`, downloads that strip, and draws A's photos on the left.
+4. B shoots the right half and taps **Send it back**, which adds B's half to the same database entry.
+5. Anyone opening that link now sees the complete strip and can download it as a JPEG (1200×2150).
 
-1. Person A takes 4 photos. The app draws them onto a 1200×1800 canvas (a real 4×6" print at 300 DPI) in exact, known positions, and leaves the right column empty.
-2. Person A sends that image on Telegram/WhatsApp.
-3. Person B opens the site → **Finish a strip** → picks that image.
-4. Because the app knows exactly where each frame sits, it:
-   - checks the image is the right shape (2:3), so random photos and screenshots are rejected,
-   - resizes it back to 1200×1800, in case the chat app shrank it,
-   - **reads the paper colour** in the corner to work out which strip colour A picked,
-   - cuts A's 4 photos back out to show as "copy this pose" hints,
-   - paints fresh paper over the right half and draws B's photos there.
+The photos travel as small JPEG "data URLs" (images written as text), about 40–80 KB each.
 
 ---
 
@@ -26,13 +22,34 @@ There's no database. **The photo is the message.**
 
 | File | What it does |
 |---|---|
-| `index.html` | The structure: buttons, camera box, the `<canvas>` for the strip |
+| `index.html` | The structure: status card, camera box, controls, the `<canvas>` for the strip, the link box |
 | `style.css` | The looks: curtain background, layout, buttons, animations |
-| `app.js` | Everything that happens: camera, countdown, filters, drawing, loading, saving |
+| `app.js` | Everything that happens: camera, countdown, filters, drawing, talking to Firestore, sharing |
+| `firestore.rules` | The database security rules (copy of what's published in Firebase) |
 | `logo.webp` | The Soupz logo (header + stamped on every strip) |
 | `favicon.png`, `apple-touch-icon.png` | Browser-tab icon and phone home-screen icon |
 
-**Reading order for `app.js`:** sections 1 → 10 top to bottom. Every function has a comment saying what it does.
+**Reading order for `app.js`:** sections 1 → 11, top to bottom. Every function has a comment saying what it does.
+
+---
+
+## The database (Firebase Firestore)
+
+- Project id: `soupz-photobooth`, database in **Singapore** (`asia-southeast1`), free **Spark** plan.
+- One collection, `strips`. Each document looks like:
+  ```
+  strips/Kp3xQm8vRt2wZa = {
+    version: "2", theme: "sky", quote: "Same time, different places",
+    starter:  { name: "Harish", date: "07 Dec 2026", photos: [4 JPEG data URLs] },
+    finisher: { name: "...",    date: "...",         photos: [4 JPEG data URLs] }
+  }
+  ```
+- The app talks to it with plain `fetch()` calls to Firestore's **REST API** (no Firebase library needed):
+  `POST` creates a strip, `GET` loads one, `PATCH` adds the finisher's half.
+- **Security rules** (`firestore.rules`): anyone with a link can open *that* strip, but nobody can list all strips, delete them, or change anything except adding the second half. Sizes and fields are checked.
+- **Privacy note:** anyone who has a link can see that strip, so only send links to people you trust. To delete old strips, go to the Firebase console → Firestore Database → Data.
+
+To use your own Firebase project instead, create one, add a Firestore database, publish `firestore.rules`, and put its project id in `CLOUD.projectId` at the top of `app.js`.
 
 ---
 
@@ -40,54 +57,41 @@ There's no database. **The photo is the message.**
 
 The camera only works on `https://` sites or on `localhost`, so run a tiny local server:
 
-**Option A: VS Code (easiest)**
-1. Install the **Live Server** extension.
-2. Open the `photobooth` folder → right-click `index.html` → **Open with Live Server**.
-
-**Option B: Python**
-```
-cd path\to\photobooth
-python -m http.server 8000
-```
-Then open http://localhost:8000 in Chrome.
+- **VS Code:** install the **Live Server** extension → right-click `index.html` → *Open with Live Server*.
+- **Python:** `python -m http.server 8000` in this folder, then open http://localhost:8000
 
 ---
 
-## Put it online for free (GitHub Pages)
+## Hosting (GitHub Pages)
 
-1. Make a GitHub account → **New repository** → name it `photobooth` → Public → Create.
-2. **Add file → Upload files** → drag in every file from the folder (`index.html`, `style.css`, `app.js`, `logo.webp`, `favicon.png`, `apple-touch-icon.png`, `README.md`) → Commit.
-3. Go to **Settings → Pages** → Source: *Deploy from a branch* → Branch: `main` / `(root)` → Save.
-4. Wait about a minute. Your site is live at `https://YOUR-USERNAME.github.io/photobooth/`.
-5. Send that link to the other person. Bookmark it on both phones (or use *Add to Home Screen*).
-
-To update it later, upload the changed file again; the site refreshes in about a minute.
+Settings → Pages → *Deploy from a branch* → `main` / `(root)`. After you upload changes, the site updates in about a minute.
 
 ---
 
-## Skills this project shows (put these on your portfolio)
+## Skills this project shows
 
-- **HTML**: semantic structure (`header`, `main`, `section`), forms, accessibility attributes (`aria-*`, `role`)
-- **CSS**: Grid and Flexbox layout, CSS variables, light/dark mode with `light-dark()`, media queries for phones, keyframe animations
-- **JavaScript**: DOM manipulation, events, `async`/`await` and Promises, state in one object, array methods (`map`, `filter`, `findIndex`)
-- **Canvas 2D**: drawing shapes and text, `drawImage` cropping, reading and editing raw pixels (filters)
-- **Browser APIs**: Camera (`getUserMedia`), Web Share (send to Telegram), Web Audio (beeps), File API, `localStorage`
-- **Shipping**: hosting on GitHub Pages, and handling failure gracefully (no camera? pick photos instead)
+- **HTML**: semantic structure, forms, accessibility attributes (`aria-*`, `role`)
+- **CSS**: Grid and Flexbox, CSS variables, light/dark mode, media queries, keyframe animations
+- **JavaScript**: DOM, events, `async`/`await`, Promises, state in one object, array methods, URL parameters (`URLSearchParams`), `history.replaceState`
+- **Canvas 2D**: drawing shapes and wrapped text, `drawImage` cropping, editing raw pixels (filters)
+- **Web APIs**: camera (`getUserMedia`), Web Share, Clipboard, Web Audio, File API, `localStorage`, `crypto.getRandomValues`
+- **Backend basics**: a cloud database, a REST API with `fetch` (GET / POST / PATCH), JSON, **security rules**
+- **Shipping**: GitHub Pages hosting, handling errors and missing features gracefully
 
 ---
 
-## Practice exercises (small → bigger)
+## Practice exercises
 
-1. Add a 5th strip colour: add one line to `THEMES` in `app.js`.
+1. Add a 5th strip colour (one line in `THEMES`).
 2. Add a new pose to `POSES`.
-3. Make the countdown 5 seconds instead of 3 (look in `shootFrame`).
-4. Add a **"Vintage"** filter: a new entry in `FILTERS` plus a new `else if` in `applyFilter`.
-5. Add a caption line at the bottom of the strip, typed by the user.
+3. Add a **"Vintage"** filter: a new entry in `FILTERS` plus an `else if` in `applyFilter`.
+4. Let the person choose a 3, 5 or 10 second countdown.
+5. Show "Waiting…" with a live check every 30 seconds instead of the *Check for their half* button (hint: `setInterval`).
 
 ## Level-up ideas
 
-- **Animated GIF** of the 8 photos as a bonus download
-- **Stickers or doodles** drawn on top of the finished strip
-- **Live sync with Firebase**, so the other person just opens a link and your photos are already there (your first backend!)
-- **Gallery** of all your past strips, saved in the browser (IndexedDB)
-- **Installable app (PWA)**: an icon on your phone's home screen
+- An **animated GIF** of the 8 photos
+- **Stickers or doodles** on the finished strip
+- A **gallery** of all your past strips
+- **Installable app (PWA)** with an icon on your phone's home screen
+- **Firebase Authentication**, so only the two of you can open your strips
