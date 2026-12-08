@@ -8,7 +8,7 @@
 export type Rows = 2 | 3 | 4;
 
 export const GRIDS: Record<Rows, { label: string; hint: string }> = {
-  4: { label: "4 × 2", hint: "classic 네컷" },
+  4: { label: "4 × 2", hint: "classic" },
   3: { label: "3 × 2", hint: "medium" },
   2: { label: "2 × 2", hint: "quick" },
 };

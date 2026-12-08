@@ -1,8 +1,8 @@
 // Fonts for the text at the top of the strip.
 // big = size for one line, small = size when it wraps onto two lines.
-// Every font falls back to "Gaegu", a Korean handwriting font, so 한글 always looks cute too.
+// Every font falls back to "Gaegu", a cute handwriting font, if a letter is missing.
 
-export type FontKey = "hand" | "korean" | "script" | "type" | "serif" | "round";
+export type FontKey = "hand" | "cute" | "script" | "type" | "serif" | "round";
 
 export interface StripFont {
   name: string;
@@ -15,7 +15,7 @@ export interface StripFont {
 
 export const FONTS: Record<FontKey, StripFont> = {
   hand:   { name: "Handwritten", family: "Caveat",           weight: "600", style: "normal", big: 72, small: 56 },
-  korean: { name: "귀여운 손글씨",  family: "Gaegu",            weight: "700", style: "normal", big: 66, small: 52 },
+  cute:   { name: "Cute",        family: "Gaegu",            weight: "700", style: "normal", big: 66, small: 52 },
   script: { name: "Script",      family: "Pacifico",         weight: "400", style: "normal", big: 56, small: 42 },
   type:   { name: "Typewriter",  family: "Special Elite",    weight: "400", style: "normal", big: 52, small: 40 },
   serif:  { name: "Elegant",     family: "Playfair Display", weight: "600", style: "italic", big: 60, small: 46 },

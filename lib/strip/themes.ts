@@ -27,7 +27,7 @@ export interface Theme {
 
 export const THEMES = {
   cream: {
-    name: "인생네컷", paper: "#fff6ea", slot: "#ffe8ee", ink: "#5a3d42", faint: "#e7b9c4", accent: "#ff8fab",
+    name: "Cream", paper: "#fff6ea", slot: "#ffe8ee", ink: "#5a3d42", faint: "#e7b9c4", accent: "#ff8fab",
     swatch: "linear-gradient(135deg, #fff6ea 45%, #ffb3c6 45% 70%, #ffe08a 70%)",
     back: creamStickers,
   },
@@ -68,7 +68,7 @@ export const isThemeKey = (k: unknown): k is ThemeKey => typeof k === "string" &
 
 // ---------- the drawings each theme uses ----------
 
-/** 인생네컷: pink hearts, yellow stars and sparkles scattered round the edges and between the photos. */
+/** Cream: pink hearts, yellow stars and sparkles scattered round the edges and between the photos. */
 function creamStickers(ctx: Ctx, L: Layout) {
   const PINK = "#ffb3c6", YELLOW = "#ffd966", DEEP = "#ff8fab";
   at(ctx, 40, 44, 0.75, -0.25, () => heart(ctx, PINK));

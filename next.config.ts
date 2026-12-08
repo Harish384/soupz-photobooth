@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
-// The site lives at https://harish384.github.io/soupz-photobooth/ — so every page and file
-// is served under "/soupz-photobooth". basePath tells Next.js to add that to every link.
-const basePath = "/soupz-photobooth";
+// The site lives at the root of its own address (https://soupz-photobooth.vercel.app/), so basePath is "".
+// If it's ever hosted inside a folder (like username.github.io/soupz-photobooth/), set BASE_PATH to
+// "/soupz-photobooth" when building and Next.js adds it to every link.
+const basePath = process.env.BASE_PATH ?? "";
 
 const nextConfig: NextConfig = {
   output: "export",          // build plain HTML/CSS/JS files (GitHub Pages can't run a server)

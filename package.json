@@ -2,7 +2,7 @@
   "name": "soupz-photobooth",
   "version": "4.0.0",
   "private": true,
-  "description": "A two-person, long-distance photobooth inspired by Korean 인생네컷 strips.",
+  "description": "A two-person, long-distance photobooth inspired by Korean photo strips.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

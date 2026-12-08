@@ -27,6 +27,8 @@ jobs:
           cache: npm                             # reuse downloaded libraries between runs
       - run: npm ci                              # install the exact versions in package-lock.json
       - run: npm run build                       # next build → writes the finished site to ./out
+        env:
+          BASE_PATH: /soupz-photobooth           # on GitHub Pages the site lives in this folder
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

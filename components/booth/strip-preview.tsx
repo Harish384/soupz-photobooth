@@ -45,14 +45,16 @@ export function StripPreview({ spec, canvasRef, printKey, onFrameClick }: Props)
 
   return (
     <div className="relative mx-auto w-full max-w-[380px]">
-      {/* the slot the strip comes out of */}
-      <div className="relative z-10 mx-auto h-4 w-[92%] rounded-full bg-[#4a3438] shadow-[inset_0_3px_6px_rgba(0,0,0,0.5)]" />
+      {/* the slot the strip comes out of (a bit wider than the strip, like a real printer) */}
+      <div className="relative z-10 mx-auto h-4 w-full rounded-full bg-[#4a3438] shadow-[inset_0_3px_6px_rgba(0,0,0,0.5)]" />
+      {/* clipPath hides the strip, then reveals it top → bottom = "printing".
+          The negative numbers let the soft shadow spill outside the box instead of being cut off in a hard line. */}
       <motion.div
         key={printKey}
-        initial={printKey ? { clipPath: "inset(0 0 100% 0)", y: -30 } : false}
-        animate={{ clipPath: "inset(0 0 0% 0)", y: 0 }}
+        initial={printKey ? { clipPath: "inset(0px -48px 100% -48px)", y: -30 } : false}
+        animate={{ clipPath: "inset(0px -48px -64px -48px)", y: 0 }}
         transition={{ duration: 1.3, ease: [0.2, 0.8, 0.2, 1] }}
-        className="-mt-2 px-2"
+        className="-mt-2 px-3"
       >
         <canvas
           ref={canvasRef}
@@ -61,7 +63,7 @@ export function StripPreview({ spec, canvasRef, printKey, onFrameClick }: Props)
           onClick={handleClick}
           role="img"
           aria-label="Your photo strip"
-          className="w-full rotate-[-1.2deg] cursor-pointer rounded-md shadow-[0_20px_40px_-14px_rgba(74,52,56,0.45)]"
+          className="block w-full cursor-pointer rounded-md shadow-[0_18px_36px_-14px_rgba(74,52,56,0.4)]"
           style={{ aspectRatio: `${L.W} / ${L.H}` }}
         />
       </motion.div>

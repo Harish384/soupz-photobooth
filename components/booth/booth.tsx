@@ -45,7 +45,7 @@ export function Booth() {
   const cam = useCamera();
   const canvasRef = useRef<HTMLCanvasElement>(null);     // the strip canvas (for downloading)
   const fileRef = useRef<HTMLInputElement>(null);        // hidden file picker (no-camera fallback)
-  const step2Ref = useRef<HTMLDivElement>(null);
+  const quoteRef = useRef<HTMLDivElement>(null);       // the quote box (we scroll to it when photos are done)
 
   // ---------- state ----------
   const [view, setView] = useState<View>("start");
@@ -122,8 +122,8 @@ export function Booth() {
   function allPhotosDone() {
     setPrintKey((k) => k + 1);                           // the strip "prints" out of the slot
     if (view === "start") {
-      setMessage("Last step: add text at the top if you like, then send your half ♡");
-      setTimeout(() => step2Ref.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+      setMessage("Last step: add a quote on top of the strip if you like, then send your half ♡");
+      setTimeout(() => quoteRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     } else {
       setMessage("All done! Tap “Complete the strip” ♡");
     }
@@ -229,7 +229,8 @@ export function Booth() {
       setCurrent(0);
       setPhase("idle");
       setTheme(isThemeKey(data.theme) ? data.theme : "film");
-      setFont(data.font && Object.hasOwn(FONTS, data.font) ? (data.font as FontKey) : "hand");
+      const savedFont = data.font === "korean" ? "cute" : data.font;   // "korean" = old name of the "cute" font
+      setFont(savedFont && Object.hasOwn(FONTS, savedFont) ? (savedFont as FontKey) : "hand");
       setQuote(String(data.quote ?? "").slice(0, 60));
       setStarter(s);
       setFinisher(f);
@@ -337,9 +338,6 @@ export function Booth() {
         <img src={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/logo.webp`} alt="Soupz Photobooth logo"
           className="w-16 shrink-0 -rotate-6 drop-shadow-[0_6px_10px_rgba(255,143,171,0.45)] sm:w-20" />
         <div className="min-w-0">
-          <p className="mb-1 inline-flex items-center gap-1 rounded-full bg-butter px-3 py-0.5 font-display text-xs">
-            <Sparkles className="size-3.5" /> 인생네컷 for two
-          </p>
           <h1 className="font-display text-[clamp(30px,7vw,46px)] leading-[1.05] text-foreground">Soupz Photobooth</h1>
           <p className="text-sm text-muted-foreground sm:text-base">You shoot the left strip, they shoot the right ♡</p>
         </div>
@@ -418,20 +416,6 @@ export function Booth() {
                 After each photo you can retake it or continue. You can also tap a photo on the strip to redo it.
               </p>
             </Card>
-
-            {/* step 3 only appears once all your photos are taken (when starting) */}
-            <AnimatePresence>
-              {view === "start" && allDone && (
-                <motion.div ref={step2Ref} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}>
-                  <Card className="grid gap-4">
-                    <CardTitle><Step n={3} /> Add text to the top <span className="font-sans text-sm text-muted-foreground">(optional)</span></CardTitle>
-                    <Input value={quote} maxLength={60} onChange={(e) => setQuote(e.target.value)}
-                      placeholder="A quote, a date, an inside joke…" aria-label="Text at the top of the strip" />
-                    <FontPicker value={font} onChange={setFont} />
-                  </Card>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
         )}
 
@@ -439,6 +423,18 @@ export function Booth() {
         <div className={shooting ? "min-w-0 lg:sticky lg:top-6" : "mx-auto w-full max-w-md"}>
           <Card className="relative grid gap-5 bg-white/80 pt-6">
             <StarSticker className="absolute -right-3 -top-4 w-10 rotate-12" />
+
+            {/* The quote on top of the strip, with its font. Only the person who STARTS the strip writes it.
+                It shows on the strip below as you type. */}
+            {view === "start" && (
+              <div ref={quoteRef} className="grid gap-3">
+                <CardTitle><Step n={3} /> Quote on top <span className="font-sans text-sm text-muted-foreground">(optional)</span></CardTitle>
+                <Input value={quote} maxLength={60} onChange={(e) => setQuote(e.target.value)}
+                  placeholder="A quote, a date, an inside joke…" aria-label="Quote at the top of the strip" />
+                <FontPicker value={font} onChange={setFont} />
+              </div>
+            )}
+
             <StripPreview spec={spec} canvasRef={canvasRef} printKey={printKey} onFrameClick={onFrameClick} />
 
             <div className="flex flex-wrap justify-center gap-3">
