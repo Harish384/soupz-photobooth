@@ -1,0 +1,39 @@
+{
+  "name": "soupz-photobooth",
+  "version": "4.0.0",
+  "private": true,
+  "description": "A two-person, long-distance photobooth inspired by Korean 인생네컷 strips.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/caveat": "^5.2.0",
+    "@fontsource/fredoka": "^5.2.0",
+    "@fontsource/gaegu": "^5.3.1",
+    "@fontsource/gowun-dodum": "^5.3.1",
+    "@fontsource/jua": "^5.3.1",
+    "@fontsource/pacifico": "^5.2.0",
+    "@fontsource/playfair-display": "^5.2.0",
+    "@fontsource/special-elite": "^5.2.0",
+    "@radix-ui/react-slot": "^1.5.3",
+    "@radix-ui/react-toggle-group": "^1.2.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.88.0",
+    "motion": "^15.0.1",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
+  }
+}

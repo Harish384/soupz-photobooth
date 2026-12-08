@@ -1,0 +1,87 @@
+/* =====================================================================
+   Soupz Photobooth — global styles
+   Look: a Korean 인생네컷 photobooth. Cream paper, baby pink, pastel yellow,
+   rounded buttons, soft shadows, cute stickers.
+   Tailwind v4 reads this file. The @theme block turns our colours and fonts
+   into Tailwind classes, e.g. --color-pink-soft → "bg-pink-soft".
+   ===================================================================== */
+@import "tailwindcss";
+
+/* shadcn/ui components read these variables (bg-primary, text-muted-foreground, ...) */
+:root {
+  --radius: 1.25rem;                 /* big, friendly corners everywhere */
+  --background: #fff8ee;             /* cream */
+  --foreground: #4a3438;             /* soft cocoa brown for text */
+  --card: #ffffff;
+  --card-foreground: #4a3438;
+  --primary: #ffb3c6;                /* baby pink */
+  --primary-foreground: #3d2328;
+  --secondary: #fff0b3;              /* pastel yellow */
+  --secondary-foreground: #4a3438;
+  --muted: #f7ede4;
+  --muted-foreground: #8a7277;
+  --accent: #ffe3ea;                 /* very light pink, for hovers and selected chips */
+  --accent-foreground: #3d2328;
+  --border: #f3dfe3;
+  --input: #f0d8de;
+  --ring: #ff8fab;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* extra brand colours */
+  --color-cream: #fff8ee;
+  --color-pink-soft: #ffd6e0;
+  --color-pink-deep: #ff8fab;
+  --color-butter: #ffe9a3;
+
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+
+  /* Korean-inspired fonts: Jua (round, cute display) and Gowun Dodum (soft body text) */
+  --font-display: "Jua", "Gowun Dodum", system-ui, sans-serif;
+  --font-sans: "Gowun Dodum", "Jua", system-ui, sans-serif;
+
+  /* soft, pinkish shadows instead of grey ones */
+  --shadow-soft: 0 10px 30px -12px rgb(255 143 171 / 0.45), 0 2px 6px rgb(74 52 56 / 0.06);
+  --shadow-pop: 0 4px 0 #f2a5b8;
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    /* tiny pink polka dots on cream, like photobooth wallpaper */
+    background-image: radial-gradient(rgb(255 179 198 / 0.35) 1.2px, transparent 1.3px);
+    background-size: 22px 22px;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+  :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+}
+
+/* People who asked their device for less motion get none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

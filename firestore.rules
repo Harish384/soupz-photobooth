@@ -1,0 +1,44 @@
+rules_version = '2';
+// Who is allowed to read/write what in the database.
+// Paste this into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // One photo: a piece of text (a JPEG data URL) that isn't huge.
+    function okPhoto(p) {
+      return p is string && p.size() < 200000;
+    }
+
+    // A "half" = a date and exactly n photos (n = 2, 3 or 4).
+    function validHalf(h, n) {
+      return h is map
+        && h.keys().hasOnly(['date', 'photos'])
+        && h.date is string && h.date.size() <= 20
+        && h.photos is list && h.photos.size() == n
+        && okPhoto(h.photos[0]) && okPhoto(h.photos[1])
+        && (n < 3 || okPhoto(h.photos[2]))
+        && (n < 4 || okPhoto(h.photos[3]));
+    }
+
+    match /strips/{id} {
+      // Anyone with the link can open THAT strip, but nobody can list all strips.
+      allow get: if true;
+      allow list: if false;
+
+      // Starting a strip: only these fields, a grid of 2/3/4, short text, a valid first half.
+      allow create: if request.resource.data.keys().hasOnly(['version', 'grid', 'theme', 'quote', 'font', 'starter'])
+        && request.resource.data.grid in ['2', '3', '4']
+        && request.resource.data.theme is string && request.resource.data.theme.size() <= 20
+        && request.resource.data.font is string && request.resource.data.font.size() <= 20
+        && request.resource.data.quote is string && request.resource.data.quote.size() <= 60
+        && validHalf(request.resource.data.starter, int(request.resource.data.grid));
+
+      // Finishing a strip: you may ONLY add the 'finisher' half, with as many photos as the starter's.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['finisher'])
+        && validHalf(request.resource.data.finisher, resource.data.starter.photos.size());
+
+      // Nobody can delete through the website (you can in the Firebase console).
+      allow delete: if false;
+    }
+  }
+}

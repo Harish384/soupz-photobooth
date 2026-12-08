@@ -1,0 +1,323 @@
+/* =====================================================================
+   VOICE:   playful and a bit tender — a date-night photobooth
+   IDEA:    the page is a photobooth cabin: red curtain, a viewfinder
+            window, and a print slot the strip hangs out of
+   PICTURE: the live viewfinder + the printed strip
+   COLOUR:  curtain red, paper white, hot-pink accent | TYPE: Glitten
+            title (Playfair Display stand-in), Outfit for UI
+   LAYOUT:  cabin beside the print on wide screens, stacked on phones
+   ===================================================================== */
+
+/* ---------- 0. The title font ----------
+   Glitten is a paid font. If you buy its web licence, put the file in this folder as
+   "glitten.woff" and the title switches to it automatically. Until then the browser
+   can't find it and uses the free "Playfair Display" instead. */
+@font-face {
+  font-family: "Glitten";
+  src: url("glitten.woff") format("woff");
+  font-weight: 100 900;          /* use this one file for every weight (no fake bold) */
+  font-display: swap;            /* show the stand-in font while it loads */
+}
+
+/* ---------- 1. Colour variables ----------
+   Define each colour ONCE here, then use var(--name) everywhere.
+   light-dark(A, B) = use A in light mode, B in dark mode. */
+:root {
+  color-scheme: light dark;
+  --curtain: light-dark(#9b1528, #3a0912);
+  --pleat:   light-dark(#7e0e1e, #2a060d);
+  --panel:   light-dark(#fff8f6, #1e1013);
+  --ink:     light-dark(#2a0d12, #fbeef0);
+  --soft:    light-dark(#7a5a60, #c9a9af);
+  --line:    light-dark(#ecd3d8, #47262c);
+  --accent:  #ff4f8b;          /* hot pink, same in both modes */
+  --on-red:  #fff4f6;          /* text that sits on the red curtain */
+  --title:   "Glitten", "Playfair Display", Georgia, serif;
+}
+/* If the viewer forces a theme, respect it */
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark]  { color-scheme: dark; }
+
+/* ---------- 2. Basics ---------- */
+* { box-sizing: border-box; min-width: 0; }   /* width includes padding; stops flex/grid overflow */
+[hidden] { display: none !important; }        /* make the `hidden` attribute always win */
+
+body {
+  margin: 0;
+  color: var(--on-red);
+  font: 16px/1.55 "Outfit", system-ui, sans-serif;
+  overflow-x: clip;
+  /* The curtain: a stripe pattern that repeats every 76px, darker in the folds */
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / .0), rgb(0 0 0 / .25)),
+    repeating-linear-gradient(90deg, var(--pleat) 0, var(--curtain) 22px, var(--curtain) 46px, var(--pleat) 76px);
+  min-height: 100vh;
+}
+
+/* Turn off animations for people who asked their device for less motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- 3. Title ---------- */
+.top {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) max(4vw, 16px) 8px;
+  display: flex;                 /* logo and title side by side */
+  align-items: center;
+  gap: clamp(12px, 2vw, 22px);
+}
+.logo {
+  flex: none;                    /* never squash the logo */
+  width: clamp(72px, 11vw, 112px);
+  height: auto;
+  transform: rotate(-6deg);      /* tilted like a sticker */
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / .35));
+}
+h1 {
+  font: 700 clamp(34px, 6vw, 56px)/1.05 var(--title);
+  margin: 0 0 8px;
+  text-wrap: balance;
+  text-shadow: 0 3px 0 rgb(0 0 0 / .25);
+}
+.lede { margin: 0; font-size: 17px; opacity: .9; }
+
+/* ---------- 4. Two-column booth layout ---------- */
+.booth {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px max(4vw, 16px) 32px;
+  display: grid;
+  gap: clamp(20px, 3vw, 40px);
+  grid-template-columns: minmax(0, 1fr);      /* phones: one column */
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .booth { grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr); }  /* wide: cabin bigger than print */
+}
+/* When there's nothing to shoot (waiting / done), the strip sits alone in the middle */
+.booth.solo { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.booth.solo .print { width: min(100%, 460px); }
+
+/* Status card across the top of the booth */
+.status {
+  grid-column: 1 / -1;                        /* span every column */
+  width: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: rgb(0 0 0 / .28);
+}
+.status p { margin: 0; font-size: 17px; font-weight: 600; max-width: 60ch; }
+.status-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* ---------- 5. The cabin panel ---------- */
+.cabin {
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 24px;
+  padding: clamp(14px, 2vw, 22px);
+  box-shadow: 0 24px 60px rgb(0 0 0 / .35);
+}
+
+/* ---------- 6. Viewfinder ----------
+   position: relative on the box + position: absolute on the layers
+   = layers stack on top of each other inside the box. */
+.viewfinder {
+  position: relative;
+  aspect-ratio: 520 / 400;                    /* exactly the same shape as one strip photo */
+  background: #0c0c0c;
+  border: 10px solid #1b1b1b;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px #333, 0 2px 0 #fff3;
+}
+#video {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;                          /* fill the box, crop the edges */
+  transform: scaleX(-1);                      /* mirror, like looking in a mirror */
+}
+.camoff {
+  position: absolute; inset: 0;
+  display: grid; place-content: center; justify-items: center;
+  gap: 8px; padding: 16px; text-align: center;
+  background: radial-gradient(circle at 50% 40%, #2a2a2a, #0c0c0c 70%);
+  color: #f2f2f2;
+}
+.camoff .msg { color: #cfcfcf; max-width: 36ch; }
+.ghost {
+  position: absolute; top: 10px; right: 10px;
+  width: 26%;
+  border: 4px solid #fff;
+  border-radius: 4px;
+  transform: rotate(3deg);
+  box-shadow: 0 8px 20px rgb(0 0 0 / .5);
+}
+.pose {
+  position: absolute; left: 50%; bottom: 12px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / .65);
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.count {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  pointer-events: none;                       /* clicks go "through" it */
+  font: 700 clamp(80px, 18vw, 170px)/1 var(--title);
+  color: #fff;
+  text-shadow: 0 6px 24px rgb(0 0 0 / .6);
+}
+.count.pop { animation: pop .9s ease-out; }
+@keyframes pop { from { transform: scale(1.6); opacity: 0; } 25% { opacity: 1; } to { transform: scale(1); } }
+.flash {
+  position: absolute; inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.flash.go { animation: flash .6s ease-out; }
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+
+/* ---------- 7. Controls (2 steps) ---------- */
+.controls { display: grid; gap: 22px; margin-top: 18px; }
+.step { display: grid; gap: 14px; }
+.step + .step { padding-top: 20px; border-top: 2px dashed var(--line); }
+.step-title { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
+.num {                                         /* the round step number */
+  display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: #2b0612;
+  font: 700 16px "Outfit", sans-serif;
+}
+.step input {
+  min-height: 46px;
+  padding: 0 14px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: 16px "Outfit", sans-serif;            /* 16px stops iPhones zooming in on tap */
+}
+.group { display: grid; gap: 6px; }
+.label { font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 15px "Outfit", sans-serif;
+  cursor: pointer;
+}
+.chip[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+.dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgb(127 127 127 / .5); }
+.hint { margin: 0; color: var(--soft); font-size: 14px; }
+.opt { font-weight: 400; color: var(--soft); }
+.msg { margin: 0; min-height: 1.4em; font-size: 15px; }
+
+/* ---------- 8. Buttons ---------- */
+.btn {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: 600 16px "Outfit", sans-serif;
+  cursor: pointer;
+}
+.btn.big { min-height: 54px; font-size: 17px; padding: 0 26px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #2b0612; }
+.btn.light { color: var(--on-red); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn:not(:disabled):active, .chip:active { transform: translateY(1px); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- 9. The print side ---------- */
+.print { display: flex; flex-direction: column; align-items: center; }
+.slot {                                        /* the dark slot the strip comes out of */
+  position: relative; z-index: 1;
+  width: min(92%, 440px);
+  height: 18px;
+  border-radius: 999px;
+  background: #111;
+  box-shadow: inset 0 3px 6px #000, 0 2px 0 rgb(255 255 255 / .2);
+  margin-bottom: -9px;
+}
+#strip {
+  width: min(100%, 400px);
+  height: auto;
+  aspect-ratio: 1200 / 2060;                  /* same shape as the canvas */
+  border-radius: 4px;
+  transform: rotate(-1.2deg);
+  box-shadow: 0 22px 44px rgb(0 0 0 / .45);
+  cursor: pointer;
+  background: #fff;
+}
+#strip.drop { outline: 4px dashed var(--on-red); outline-offset: 6px; }
+/* The "printing" animation: the strip is revealed from the top down */
+.print.printed #strip { animation: printout 1.3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes printout {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(-40px) rotate(0); }
+  to   { clip-path: inset(0 0 0 0);    transform: translateY(0) rotate(-1.2deg); }
+}
+.out { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
+.print .msg { margin-top: 10px; text-align: center; color: var(--on-red); }
+
+/* The link box that appears after sending */
+.share { width: min(100%, 460px); margin-top: 18px; display: grid; gap: 6px; font-weight: 600; }
+.share-row { display: flex; gap: 8px; }
+.share input {
+  flex: 1;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 15px "Outfit", sans-serif;
+}
+
+/* ---------- 10. How-it-works footer ---------- */
+.how {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 8px max(4vw, 16px) 48px;
+}
+.how ol {
+  margin: 0; padding: 0; list-style: none;
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  counter-reset: step;
+}
+.how li {
+  counter-increment: step;
+  background: rgb(0 0 0 / .22);
+  border-radius: 16px;
+  padding: 14px 16px 14px 56px;
+  position: relative;
+}
+.how li::before {                              /* the big step number */
+  content: counter(step);
+  position: absolute; left: 16px; top: 10px;
+  font: 700 30px/1 var(--title);
+  color: var(--accent);
+}
+
+/* ---------- 11. Phones ---------- */
+@media (max-width: 600px) {
+  .cabin { border-radius: 18px; }
+  .viewfinder { border-width: 6px; }
+  #strip { width: min(100%, 340px); }
+}
