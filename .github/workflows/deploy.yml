@@ -1,10 +1,13 @@
-# Builds the Next.js site and publishes it to GitHub Pages every time you push to main.
+# The real site now lives on Vercel, which builds it from this repo on every push.
+# This workflow only keeps OLD GitHub Pages links working: anything on
+# harish384.github.io/soupz-photobooth/ forwards to the new address, keeping ?s=...
 # (Settings → Pages → Source must be set to "GitHub Actions".)
-name: Deploy to GitHub Pages
+name: Forward GitHub Pages to the new address
 
 on:
   push:
     branches: [main]
+    paths: [github-pages/**, .github/workflows/**]   # only when the forwarding pages change
   workflow_dispatch:        # also adds a "Run workflow" button on the Actions tab
 
 permissions:
@@ -17,29 +20,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm                             # reuse downloaded libraries between runs
-      - run: npm ci                              # install the exact versions in package-lock.json
-      - run: npm run build                       # next build → writes the finished site to ./out
-        env:
-          BASE_PATH: /soupz-photobooth           # on GitHub Pages the site lives in this folder
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: out
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: github-pages                     # just the tiny forwarding pages
       - id: deployment
         uses: actions/deploy-pages@v4

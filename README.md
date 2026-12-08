@@ -1,33 +1,34 @@
 # Soupz Photobooth ♡
 
-A long-distance photobooth for two, inspired by Korean **인생네컷** strips.
+A long-distance photobooth for two, inspired by Korean photo-booth strips.
 One person shoots the **left** column and sends a link. The other opens it, sees those photos
 already in place, copies each pose in the **right** column, and taps **Complete the strip**.
 Both of you can then open the same link to see and download the finished strip.
 
-**Live:** https://harish384.github.io/soupz-photobooth/
+**Live:** https://soupz-photobooth.vercel.app/
 
 ## Features
 
 - **Strip sizes:** 4 × 2 (classic), 3 × 2 or 2 × 2
 - **Front / back camera switch** (on phones with more than one camera)
 - **5-second countdown**, then **Retake** or **Continue** after every photo
-- **9 strip themes:** 인생네컷, Noir, Bubblegum, Sky, Paper, Film strip, Strawberry matcha, Cat, Travel
+- **9 strip themes:** Cream, Noir, Bubblegum, Sky, Paper, Film strip, Strawberry matcha, Cat, Travel
 - **4 filters:** Colour, Soft pink, Warm, B&W
-- **Text at the top** as the last step, in 6 fonts (including Korean handwriting)
+- **A quote on top of the strip**, in 6 fonts
 - Works without a camera too — pick photos from your gallery instead
 
 ## Tech stack
 
 | | |
 |---|---|
-| **Next.js 16** (App Router, static export) | the app framework; `next build` turns it into plain files for GitHub Pages |
+| **Next.js 16** (App Router, static export) | the app framework; `next build` turns it into plain HTML/CSS/JS files |
 | **TypeScript** | JavaScript with types, so mistakes show up before the code runs |
 | **Tailwind CSS 4** | styling with utility classes, e.g. `rounded-full bg-primary` |
 | **shadcn/ui** | Button, Card, Input and ToggleGroup components (`components/ui/`) — copied into the project so they can be restyled |
 | **Motion** | animations: countdown pop, flash, strip printing, floating stickers |
 | **HTML Canvas** | draws the photo strip pixel by pixel (`lib/strip/`) |
 | **Firebase Firestore** | stores each strip while it travels between you two, via its REST API (`lib/cloud.ts`) |
+| **Vercel** | hosts the site and rebuilds it on every push to GitHub |
 
 ## Project map
 
@@ -49,13 +50,14 @@ lib/
   strip/draw.ts        drawStrip(): paints the whole strip
   strip/themes.ts      the 9 themes and their decorations
   strip/stickers.ts    little drawings: hearts, stars, strawberries, cats, planes…
-  strip/fonts.ts       fonts for the text at the top
+  strip/fonts.ts       fonts for the quote on top
   photo.ts             capturing a photo + colour filters (pixel maths, like CS50's "filter")
   cloud.ts             talking to Firestore (POST create, GET load, PATCH finish)
   use-camera.ts        React hook: camera on/off and front/back switching
   storage.ts, sound.ts small helpers
 firestore.rules        the database security rules (also published in the Firebase console)
-.github/workflows/     builds the site and publishes it to GitHub Pages on every push
+github-pages/          tiny pages that forward old github.io links to the new address
+.github/workflows/     publishes github-pages/ to GitHub Pages
 v1-vanilla/            the first version: plain HTML, CSS and JavaScript (kept for reference, not deployed)
 ```
 
@@ -65,14 +67,18 @@ v1-vanilla/            the first version: plain HTML, CSS and JavaScript (kept f
 
 1. Install **Node.js 22** from nodejs.org.
 2. In this folder: `npm install` (downloads the libraries — once)
-3. `npm run dev`, then open http://localhost:3000/soupz-photobooth/
+3. `npm run dev`, then open http://localhost:3000/
 
 Changes you save show up in the browser straight away.
 
 ## How it's published
 
-Every push to `main` runs `.github/workflows/deploy.yml`: it installs, runs `next build`
-(which writes the finished site to `out/`) and publishes `out/` to GitHub Pages.
+**Vercel** is connected to this GitHub repo. Every push to `main` makes Vercel run `npm install`
+and `next build` (which writes the finished site to `out/`) and publish it at https://soupz-photobooth.vercel.app/ within a minute.
+Each push also gets its own preview link, so you can check a change before sharing it.
+
+The old address, `harish384.github.io/soupz-photobooth/`, still works: GitHub Pages serves the small
+pages in `github-pages/`, which forward to the new address and keep the `?s=…` strip id.
 
 ## The database
 
